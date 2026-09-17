@@ -1,0 +1,129 @@
+using AuthHoc.Authentication;
+using Microsoft.AspNetCore.Identity;
+using NSubstitute;
+using SignInResult = AuthHoc.Abstractions.SignInResult;
+
+namespace AuthHoc.Tests.Authentication;
+
+public class PasswordSignInTests
+{
+    private static readonly PasswordHasher<User> Hasher = new();
+
+    private static User StoredUser(string password, Action<UserBuilder>? configure = null)
+    {
+        var builder = Builders.AUser().WithUsername("alice");
+        configure?.Invoke(builder);
+        var user = builder.Build();
+        user.PasswordHash = Hasher.HashPassword(user, password);
+        return user;
+    }
+
+    private static async Task<(PasswordSignIn SignIn, Data.AuthHocDbContext Db)> Setup(params User[] users)
+    {
+        var db = DbContextFactory.Create();
+        db.Users.AddRange(users);
+        await db.SaveChangesAsync();
+        return (new PasswordSignIn(db, Hasher), db);
+    }
+
+    [Fact]
+    public async Task Correct_password_on_active_user_is_ok()
+    {
+        var user = StoredUser("correct horse battery");
+        var (signIn, _) = await Setup(user);
+
+        var result = await signIn.VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+
+        result.Status.Should().Be(SignInStatus.Ok);
+        result.User.Should().NotBeNull();
+        result.User!.Id.Should().Be(user.Id);
+    }
+
+    [Fact]
+    public async Task Wrong_password_is_invalid_credentials_without_user()
+    {
+        var (signIn, _) = await Setup(StoredUser("correct horse battery"));
+
+        var result = await signIn.VerifyAsync("alice", "wrong", CancellationToken.None);
+
+        result.Should().Be(new SignInResult(null, SignInStatus.InvalidCredentials));
+    }
+
+    [Fact]
+    public async Task Unknown_user_is_invalid_credentials()
+    {
+        var (signIn, _) = await Setup();
+
+        var result = await signIn.VerifyAsync("nobody", "whatever", CancellationToken.None);
+
+        result.Should().Be(new SignInResult(null, SignInStatus.InvalidCredentials));
+    }
+
+    [Fact]
+    public async Task Unknown_user_still_costs_one_hash_comparison()
+    {
+        var hasher = Substitute.For<IPasswordHasher<User>>();
+        hasher.VerifyHashedPassword(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>())
+            .Returns(PasswordVerificationResult.Failed);
+        var signIn = new PasswordSignIn(DbContextFactory.Create(), hasher);
+
+        await signIn.VerifyAsync("nobody", "whatever", CancellationToken.None);
+
+        hasher.Received(1).VerifyHashedPassword(Arg.Any<User>(), Arg.Is<string>(h => h.Length > 0), "whatever");
+    }
+
+    [Fact]
+    public async Task User_without_password_takes_the_dummy_path()
+    {
+        var hasher = Substitute.For<IPasswordHasher<User>>();
+        hasher.VerifyHashedPassword(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>())
+            .Returns(PasswordVerificationResult.Success);
+        var db = DbContextFactory.Create();
+        db.Users.Add(Builders.AUser().WithUsername("certonly").Build());
+        await db.SaveChangesAsync();
+        var signIn = new PasswordSignIn(db, hasher);
+
+        var result = await signIn.VerifyAsync("certonly", "anything", CancellationToken.None);
+
+        result.Status.Should().Be(SignInStatus.InvalidCredentials);
+        hasher.Received(1).VerifyHashedPassword(Arg.Any<User>(), Arg.Any<string>(), "anything");
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Disabled, false, SignInStatus.Disabled)]
+    [InlineData(UserStatus.PendingReview, false, SignInStatus.PendingReview)]
+    [InlineData(UserStatus.PendingReview, true, SignInStatus.PendingReview)]
+    [InlineData(UserStatus.Active, true, SignInStatus.TotpRequired)]
+    [InlineData(UserStatus.Active, false, SignInStatus.Ok)]
+    public async Task Status_maps_from_user_state(UserStatus status, bool totp, SignInStatus expected)
+    {
+        var user = StoredUser("correct horse battery", b => b.WithStatus(status));
+        if (totp)
+            user.TotpEnabled = true;
+        var (signIn, _) = await Setup(user);
+
+        var result = await signIn.VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+
+        result.Status.Should().Be(expected);
+        result.User.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Rehash_needed_updates_the_stored_hash()
+    {
+        var user = StoredUser("correct horse battery");
+        var original = user.PasswordHash;
+        var hasher = Substitute.For<IPasswordHasher<User>>();
+        hasher.VerifyHashedPassword(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>())
+            .Returns(PasswordVerificationResult.SuccessRehashNeeded);
+        hasher.HashPassword(Arg.Any<User>(), Arg.Any<string>()).Returns("new-hash");
+        var db = DbContextFactory.Create();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var result = await new PasswordSignIn(db, hasher).VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+
+        result.Status.Should().Be(SignInStatus.Ok);
+        (await db.Users.FindAsync(user.Id))!.PasswordHash.Should().Be("new-hash").And.NotBe(original);
+    }
+}
