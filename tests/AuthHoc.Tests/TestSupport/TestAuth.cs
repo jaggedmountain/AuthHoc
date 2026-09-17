@@ -16,16 +16,25 @@ public static class TestAuth
 {
     public const string HeaderName = "X-Test-Claims";
 
-    /// <summary>Registers <paramref name="schemeName"/> as a header-driven scheme and makes it the default.</summary>
+    /// <summary>
+    /// Registers <paramref name="schemeName"/> as a header-driven scheme and makes it the default.
+    /// Replaces a real scheme of the same name (e.g. the JwtBearer <c>AuthHoc.Bearer</c>) when one is already registered.
+    /// </summary>
     public static IServiceCollection AddTestScheme(this IServiceCollection services, string schemeName)
     {
-        services
-            .AddAuthentication(o =>
-            {
-                o.DefaultAuthenticateScheme = schemeName;
-                o.DefaultChallengeScheme = schemeName;
-            })
-            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(schemeName, _ => { });
+        // Options callbacks run in registration order: the app's AddJwtBearer/AddCookie registered the scheme
+        // earlier, so by the time this runs we can either retarget that scheme's handler or add a fresh one.
+        services.AddAuthentication();
+        services.AddTransient<TestAuthHandler>();
+        services.Configure<AuthenticationOptions>(o =>
+        {
+            o.DefaultAuthenticateScheme = schemeName;
+            o.DefaultChallengeScheme = schemeName;
+            if (o.SchemeMap.TryGetValue(schemeName, out var existing))
+                existing.HandlerType = typeof(TestAuthHandler);
+            else
+                o.AddScheme<TestAuthHandler>(schemeName, schemeName);
+        });
         return services;
     }
 
