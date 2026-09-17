@@ -1,34 +1,451 @@
-# AuthHoc — deployment & configuration
+# AuthHoc — deployment & configuration reference
 
-> Phase-0 stub. Agent G expands this into the full reference (Docker, compose, nginx/traefik cert headers, seeding, Claims API examples).
+AuthHoc is one ASP.NET Core process: Kestrel, an embedded database provider, no Node at runtime. Run it
+with `dotnet`, in the container built from [`Dockerfile`](Dockerfile), or behind nginx/Traefik. This
+document is the complete reference; the root [`README.md`](../README.md) has the short version.
 
-## Configuration keys
+Contents
 
-All keys can be set in `appsettings.json` or as environment variables with `__` separators
-(`Oidc__Path`, `Authentication__Certificate__Mode`, `Database__ConnectionString`).
+1. [Running it](#1-running-it)
+2. [Configuration keys](#2-configuration-keys)
+3. [Database connection strings](#3-database-connection-strings)
+4. [Seeding](#4-seeding)
+5. [Signing keys and rotation](#5-signing-keys-and-rotation)
+6. [Data-protection keys (persist these)](#6-data-protection-keys-persist-these)
+7. [Reverse proxies, forwarded headers, PathBase](#7-reverse-proxies-forwarded-headers-pathbase)
+8. [Certificate modes](#8-certificate-modes)
+9. [Claims API](#9-claims-api)
+10. [Admin API](#10-admin-api)
+11. [Files in this directory](#11-files-in-this-directory)
+
+---
+
+## 1. Running it
+
+### `dotnet run`
+
+```bash
+dotnet run --project src/AuthHoc                      # Development: http://localhost:5000, memory://, seeds seed.example.json
+ASPNETCORE_ENVIRONMENT=Production \
+Database__ConnectionString='postgres://authhoc:pw@localhost:5432/authhoc?sslmode=disable' \
+Seed__File=/etc/authhoc/seed.json \
+dotnet src/AuthHoc/bin/Release/net10.0/publish/AuthHoc.dll
+```
+
+`Development` loads `appsettings.Development.json` (`Seed:File=seed.example.json`, `Oidc:RequireHttps=false`).
+Any other environment uses `appsettings.json` alone: HTTPS required, nothing seeded, in-memory database.
+
+### Docker
+
+```bash
+docker build -f deploy/Dockerfile -t authhoc .        # context = repository root; ~460 MB image
+docker run -d --name authhoc -p 8080:8080 \
+  -e ASPNETCORE_ENVIRONMENT=Development \
+  -v authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys \
+  authhoc
+```
+
+The image runs as the non-root `app` user (uid 1654), listens on `8080`, and has a `HEALTHCHECK` that
+probes `/.well-known/openid-configuration` every 30 s using bash's `/dev/tcp` (the aspnet base image has
+no curl/wget). Startup to first 200 is about two seconds.
+
+Build details: stage 1 (`node:24-alpine`) compiles Tailwind from `Styles/app.css` + `Pages/**`; stage 2
+(`dotnet/sdk:10.0`) publishes with `-p:SkipTailwind=true` and the CSS copied in; stage 3
+(`dotnet/aspnet:10.0`) holds only the published output. `.dockerignore` at the repo root keeps `.git`,
+`bin/obj`, `node_modules`, tests and docs out of the context.
+
+### Docker Compose
+
+```bash
+docker compose -f deploy/docker-compose.yml up --build            # in-memory, seeded, port 8080
+docker compose -f deploy/docker-compose.postgres.yml up --build   # + postgres:17 with a healthcheck
+```
+
+Both files mount a named volume for data-protection keys (section 6). The postgres file is standalone
+(no `-f docker-compose.yml` needed); AuthHoc waits for `pg_isready` before starting and creates the
+schema on first run. Both set `ASPNETCORE_ENVIRONMENT=Development` so the sample seed loads and plain
+HTTP works — remove that for anything real.
+
+---
+
+## 2. Configuration keys
+
+Configuration is standard ASP.NET Core: `appsettings.json`, `appsettings.{Environment}.json`, then
+environment variables (`__` separates levels: `Oidc__Path`, `Proxy__KnownProxies__0`), then command-line
+(`--Oidc:Path=/oauth`). `src/AuthHoc/appsettings.example.jsonc` is the same table with comments, in
+JSON layout.
 
 | Key | Default | Purpose |
 |---|---|---|
-| `PathBase` | `""` | Virtual directory when hosted under a sub-path |
-| `Database:ConnectionString` | `memory://authhoc` | `memory://name`, `postgres://user:pw@host:port/db`, `sqlserver://user:pw@host:port/db`, or a native string with `Provider` |
+| `PathBase` | `""` | Virtual directory when hosted under a sub-path (`/auth`). Affects routes, derived issuer, redirects |
+| `AllowedHosts` | `*` | Standard ASP.NET Core host filtering |
+| `Database:ConnectionString` | `memory://authhoc` | `memory://name`, `postgres://…`, `sqlserver://…`, or a native string with `Provider` (section 3) |
 | `Database:Provider` | null | `InMemory` / `PostgreSQL` / `SqlServer` — only when the connection string has no scheme |
-| `Database:InitOnly` | false | Create + seed, then exit |
-| `Seed:File` | null | Seed JSON path (see `seed.example.json`) |
-| `Seed:Inline` | null | Same shape, bound from configuration |
-| `Oidc:Path` | `/oidc` | Prefix for authorize/token/userinfo/endsession |
-| `Oidc:Issuer` | null | Fixed issuer; null derives from request host |
-| `Oidc:KeyLifetimeDays` | 90 | Auto-generated keys rotate at half-life |
-| `Oidc:SigningKeyFile` | null | PEM private key; disables rotation |
-| `Oidc:DiscoveryCacheMinutes` | 60 | Per-host discovery document cache |
-| `Oidc:RequireHttps` | true | Secure cookies, https metadata |
-| `Authentication:CookieLifetimeMinutes` | 480 | Session cookie lifetime (sliding) |
-| `Authentication:Password:MinLength` | 12 | |
-| `Authentication:Certificate:Mode` | `None` | `None` / `Kestrel` / `Header` |
-| `Authentication:Certificate:Headers:*` | `X-SSL-Client-Cert`, `X-SSL-Client-S-DN`, `X-SSL-Client-Verify` | Header names in `Header` mode |
-| `Authentication:Certificate:VerifySuccessValue` | `SUCCESS` | Value of the verify header meaning "proxy validated the chain" |
-| `Authentication:Certificate:TrustStore` | null | PEM bundle or directory of trust anchors |
-| `Authentication:Certificate:TrustSubjectAssertion` | false | Accept subject + verify headers without a full cert |
-| `Authentication:Certificate:AutoRegister` | false | Unknown valid cert → Active user; off → PendingReview |
-| `Proxy:UseForwardedHeaders` | false | Honor `X-Forwarded-*` |
-| `Proxy:KnownNetworks` / `KnownProxies` | `[]` | CIDRs / IPs allowed to set forwarded headers |
-| `Admin:Scope` | `authhoc.admin` | Scope granting cross-client Claims API + Admin API |
+| `Database:InitOnly` | `false` | Create schema + import seed, then exit 0 (init containers, one-off jobs) |
+| `Seed:File` | null | Seed JSON path, relative to the content root (section 4) |
+| `Seed:Inline` | null | Same shape bound from configuration; merged with `File` |
+| `Oidc:Path` | `/oidc` | Prefix for `authorize`, `token`, `userinfo`, `endsession`. Well-known routes are always at root |
+| `Oidc:Issuer` | null | Fixed issuer URL. Null derives `scheme://host{PathBase}` per request |
+| `Oidc:KeyLifetimeDays` | `90` | Auto-generated RSA keys rotate at half of this (section 5) |
+| `Oidc:SigningKeyFile` | null | PEM private key to sign with instead of generated keys; disables rotation |
+| `Oidc:DiscoveryCacheMinutes` | `60` | In-memory cache of the discovery document, per issuer |
+| `Oidc:RequireHttps` | `true` | Secure session cookie, https in metadata. `Development` sets `false` |
+| `Authentication:CookieLifetimeMinutes` | `480` | Session cookie lifetime, sliding |
+| `Authentication:Password:MinLength` | `12` | Enforced when a password is set |
+| `Authentication:Certificate:Mode` | `None` | `None` / `Kestrel` / `Header` (section 8) |
+| `Authentication:Certificate:Headers:Certificate` | `X-SSL-Client-Cert` | Header carrying the full certificate (PEM, URL-encoded PEM, or base64 DER) |
+| `Authentication:Certificate:Headers:Subject` | `X-SSL-Client-S-DN` | Header carrying the subject DN |
+| `Authentication:Certificate:Headers:Verify` | `X-SSL-Client-Verify` | Header carrying the proxy's chain-validation result |
+| `Authentication:Certificate:VerifySuccessValue` | `SUCCESS` | Verify-header value meaning "proxy validated the chain" |
+| `Authentication:Certificate:TrustStore` | null | PEM bundle file or directory of `.pem`/`.crt` trust anchors. System roots are not used |
+| `Authentication:Certificate:TrustSubjectAssertion` | `false` | Accept Subject + Verify headers without a full certificate. Keep off unless the proxy validates chains and is the only route in |
+| `Authentication:Certificate:AutoRegister` | `false` | Unknown valid certificate → Active user. Off → `PendingReview`, approve via Admin API |
+| `Proxy:UseForwardedHeaders` | `false` | Honor `X-Forwarded-For/Proto/Host` from trusted proxies |
+| `Proxy:KnownNetworks` | `[]` | CIDRs allowed to set forwarded headers |
+| `Proxy:KnownProxies` | `[]` | IPs allowed to set forwarded headers |
+| `Admin:Scope` | `authhoc.admin` | Bearer scope granting cross-client Claims API access and the Admin API |
+| `Kestrel:Certificates:Default:Path` / `Password` | — | Server certificate when TLS terminates at Kestrel (`.pfx`, or `.pem` + `KeyPath`) |
+| `Kestrel:Endpoints:Https:Url` | — | e.g. `https://0.0.0.0:8443` |
+| `ASPNETCORE_URLS` | `http://+:8080` in the image | Listen addresses (env var) |
+
+---
+
+## 3. Database connection strings
+
+The scheme picks the EF Core provider; the rest is converted to the provider's native form.
+
+| Form | Provider | Notes |
+|---|---|---|
+| `memory://authhoc` | InMemory | Data lost on restart. Dev, tests, throwaway demos |
+| `postgres://user:pw@host:5432/db?sslmode=disable` | Npgsql | `postgresql://` also accepted. Query keys pass through (`sslmode=require`, `pooling=false`, …) |
+| `sqlserver://user:pw@host:1433/db?TrustServerCertificate=true` | SQL Server | `mssql://` also accepted. Query keys pass through (`Encrypt=false`, …) |
+| `Host=…;Database=…;Username=…` + `Database:Provider=PostgreSQL` | as named | Native string, verbatim. Use when the URL form cannot express what you need |
+
+Percent-encode reserved characters in the password (`p@ss` → `p%40ss`). The schema is created with
+`EnsureCreated` on first start; there are no migrations in v1, so schema changes between versions
+mean a fresh database (or hand-applied DDL).
+
+`Database:InitOnly=true` creates the schema, imports the seed and exits — useful as a Kubernetes init
+container or a compose `depends_on: condition: service_completed_successfully` step.
+
+---
+
+## 4. Seeding
+
+Seed data is imported at every start from `Seed:File` (JSON) and `Seed:Inline` (configuration, same
+shape), merged. Import is an idempotent upsert keyed by `Id` (clients, resources) or `Username`
+(users), so the file can stay in place across restarts. `src/AuthHoc/seed.example.json` is a complete
+example; the shape is `SeedModel` in `src/AuthHoc/Data/Seeding/SeedModel.cs`:
+
+```jsonc
+{
+  "Users": [
+    {
+      "Id": null,                        // optional; generated (guid) when omitted
+      "Username": "alice",               // required, unique
+      "Password": "plaintext or {hash}…",// optional (certificate-only users have none); hashed on import
+      "Totp": "BASE32SECRET",            // optional; enables TOTP with this secret (protected at rest)
+      "CertificateThumbprint": null,     // optional; sha1 hex, matched first in certificate sign-in
+      "CertificateSubject": null,        // optional; subject DN, matched second
+      "Status": "Active",                // Active | PendingReview | Disabled
+      "Roles": "admin"                   // space-delimited; "admin" grants the Admin API via cookie
+    }
+  ],
+  "Clients": [
+    {
+      "Id": "spa",                       // required = client_id
+      "Name": "Sample SPA",
+      "Enabled": true,
+      "Secrets": [],                     // plaintext or {hash}sha256hex; empty list = public client
+      "RedirectUris": [ "http://localhost:3000/cb" ],
+      "PostLogoutRedirectUris": [ "http://localhost:3000/" ],
+      "AllowedGrants": "authorization_code refresh_token",   // + client_credentials
+      "AllowedScopes": "openid profile email offline_access api.read",
+      "RequirePkce": true,               // S256 always required for public clients regardless
+      "SkipConsent": false,
+      "Durations": {                     // duration strings: 30s, 5m, 1h, 30d
+        "Code": "5m", "AccessToken": "1h", "IdToken": "5m",
+        "RefreshAbsolute": "30d", "RefreshSliding": "15d", "Consent": "30d"
+      }
+    }
+  ],
+  "Resources": [
+    {
+      "Id": "api",                       // becomes an `aud` value when any of its scopes is granted
+      "Name": "Sample API",
+      "Scopes": [
+        { "Name": "api.read", "Description": "Read your data", "ClaimTypes": "role" }
+      ]                                  // ClaimTypes: space-delimited claim types released with the scope
+    }
+  ],
+  "Claims": [
+    { "Username": "alice", "Type": "email", "Value": "alice@example.test" },                    // ClientId omitted = __authhoc__ (user-owned)
+    { "Username": "alice", "ClientId": "svc-client", "Type": "role", "Value": "reader" }        // client-specific
+  ]
+}
+```
+
+Hashing rules:
+
+- `Users[].Password` is hashed with ASP.NET Core `PasswordHasher` on import.
+- `Clients[].Secrets[]` are stored as SHA-256.
+- A value that already starts with `{hash}` is stored as-is (minus the prefix) and never re-hashed. Use
+  this to keep plaintext out of seed files: `"Secrets": ["{hash}<sha256 hex of the secret>"]`,
+  `"Password": "{hash}<PasswordHasher output>"`. Generate a secret hash with
+  `printf %s 'svc-secret' | sha256sum`.
+
+Inline seeding from environment variables works for small setups:
+
+```bash
+Seed__Inline__Users__0__Username=admin
+Seed__Inline__Users__0__Password=change-me-please
+Seed__Inline__Users__0__Roles=admin
+```
+
+---
+
+## 5. Signing keys and rotation
+
+- With no `Oidc:SigningKeyFile`, the first start generates an RSA-2048 key (`RS256`) and stores it in
+  the `SigningKeys` table with the private key wrapped by ASP.NET Core Data Protection (section 6).
+- A background service checks hourly and at startup. When the newest key is older than
+  `KeyLifetimeDays / 2`, a new key is generated and becomes the signing key immediately.
+- A key past its full lifetime is marked retired but stays in `/.well-known/jwks` for one further
+  lifetime so tokens signed with it still validate; then it disappears. So JWKS normally lists one or
+  two keys; with the defaults a key signs for 45 days and is publishable for 180.
+- Relying parties should re-fetch JWKS when they meet an unknown `kid` (all mainstream libraries do).
+- `Oidc:SigningKeyFile=/etc/authhoc/signing.pem` (PKCS#8 or PKCS#1 RSA private key) makes that the
+  only key; no rotation. Rotate by replacing the file and restarting — the previous key is *not* kept,
+  so plan a short overlap window or accept that in-flight tokens fail validation.
+- To watch rotation quickly: `Oidc__KeyLifetimeDays=0.01` (≈14 min) and poll `/.well-known/jwks`.
+
+---
+
+## 6. Data-protection keys (persist these)
+
+ASP.NET Core Data Protection wraps the signing keys' private material and users' TOTP secrets before
+they are written to the database. Its own key ring lives on disk in the user profile:
+
+- container (`app` user): `/home/app/.aspnet/DataProtection-Keys`
+- Linux `dotnet run`: `~/.aspnet/DataProtection-Keys`
+- Windows: `%LOCALAPPDATA%\ASP.NET\DataProtection-Keys`
+
+Lose that directory and every stored signing key and TOTP secret becomes unreadable: the server will
+generate a fresh signing key (tokens issued before then fail validation) and TOTP users must
+re-enrol. So in Docker **always** mount a volume there; both compose files do:
+
+```yaml
+volumes:
+  - authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys
+```
+
+The image pre-creates the directory owned by `app`, so a named volume inherits the right ownership.
+A bind mount must be writable by uid 1654 (`chown 1654:1654 ./dpkeys`). Running several replicas
+requires all of them to share this directory (a shared volume) — there is no Redis/blob key store in v1.
+The keys are stored unencrypted at rest (the startup log says so); protect the volume accordingly.
+
+---
+
+## 7. Reverse proxies, forwarded headers, PathBase
+
+Behind any TLS-terminating proxy, set:
+
+```bash
+Proxy__UseForwardedHeaders=true
+Proxy__KnownProxies__0=127.0.0.1          # or Proxy__KnownNetworks__0=172.16.0.0/12 for a docker network
+```
+
+and have the proxy send `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For` (see
+[`nginx-cert-headers.conf`](nginx-cert-headers.conf); Traefik sends them by default). Without this the
+derived issuer would be `http://authhoc:8080`, redirects would go to the wrong host and the Secure
+cookie would never be set. Alternatively pin `Oidc__Issuer=https://auth.example.test` — the discovery
+document then always advertises that, whatever the request looked like.
+
+Hosting under a sub-path: `PathBase=/auth` and proxy `/auth/` to the app *without* stripping the
+prefix (`proxy_pass http://authhoc;` in nginx, no `StripPrefix` in Traefik). Everything, including
+`/.well-known/*`, then lives under `/auth`.
+
+The container listens on plain HTTP (`ASPNETCORE_URLS=http://+:8080`). `Oidc:RequireHttps` stays true
+in production; it is satisfied by the forwarded `https` scheme.
+
+---
+
+## 8. Certificate modes
+
+Password and password+TOTP sign-in always work. `Authentication:Certificate:Mode` adds client
+certificates:
+
+### `None` (default)
+
+No certificate handling.
+
+### `Kestrel` — TLS terminates at the app
+
+Kestrel asks for (but does not require) a client certificate on every connection. Configure the server
+certificate and a trust store:
+
+```bash
+Kestrel__Endpoints__Https__Url=https://0.0.0.0:8443
+Kestrel__Certificates__Default__Path=/etc/authhoc/server.pfx
+Kestrel__Certificates__Default__Password=…
+Authentication__Certificate__Mode=Kestrel
+Authentication__Certificate__TrustStore=/etc/authhoc/ca.pem
+```
+
+Client certificates are optional (`ClientCertificateMode.AllowCertificate`), so browsers without one
+still reach the login page. Presented certificates are chain-validated against `TrustStore` only.
+
+### `Header` — TLS terminates at nginx/Traefik
+
+The proxy terminates TLS, optionally verifies the client certificate, and forwards it in headers.
+AuthHoc reads, in order:
+
+1. `Headers:Certificate` present → parse (PEM, URL-encoded PEM as nginx sends, or base64 DER) →
+   chain-validate against `TrustStore` → identity from the certificate.
+2. Otherwise, if `TrustSubjectAssertion=true` **and** `Headers:Verify == VerifySuccessValue` **and**
+   `Headers:Subject` present → identity from the subject DN alone.
+3. Otherwise no certificate identity; normal login.
+
+The resulting identity is matched to a user by `CertificateThumbprint`, then `CertificateSubject`. No
+match: `AutoRegister=true` creates an Active user (username from CN, else full DN); `false` creates a
+`PendingReview` user, shows `/Login/Pending`, and an admin approves via `POST /api/admin/review/{id}/approve`.
+
+> **Security.** In `Header` mode the app believes whatever arrives in those headers. It must be reachable
+> **only** through the proxy: bind Kestrel to `127.0.0.1`, or keep the container on an internal docker
+> network without a published port. The proxy must *set* (overwrite) the headers on every request so a
+> client cannot inject them. Leave `TrustSubjectAssertion=false` unless the full certificate genuinely
+> cannot be forwarded — with it on, anyone who can reach the app directly can become any subject by
+> sending two headers.
+
+**nginx** — full snippet in [`nginx-cert-headers.conf`](nginx-cert-headers.conf); the essential lines:
+
+```nginx
+ssl_verify_client        optional;
+ssl_client_certificate   /etc/nginx/ca.pem;
+proxy_set_header X-SSL-Client-Cert    $ssl_client_escaped_cert;
+proxy_set_header X-SSL-Client-S-DN    $ssl_client_s_dn;
+proxy_set_header X-SSL-Client-Verify  $ssl_client_verify;
+proxy_set_header X-Forwarded-Proto    $scheme;
+proxy_set_header X-Forwarded-Host     $host;
+proxy_set_header X-Forwarded-For      $proxy_add_x_forwarded_for;
+```
+
+App side: `Authentication__Certificate__Mode=Header`, `Authentication__Certificate__TrustStore=/etc/authhoc/ca.pem`,
+`Proxy__UseForwardedHeaders=true`, `Proxy__KnownProxies__0=<nginx ip>`. The default header names match nginx.
+
+**Traefik** — full dynamic config in [`traefik-example.yml`](traefik-example.yml). Traefik's
+`passTLSClientCert` middleware (`pem: true`, `info.subject…`) forwards the certificate as
+`X-Forwarded-Tls-Client-Cert` (URL-encoded PEM) and emits no verify header, so:
+
+```bash
+Authentication__Certificate__Mode=Header
+Authentication__Certificate__Headers__Certificate=X-Forwarded-Tls-Client-Cert
+Authentication__Certificate__TrustStore=/etc/authhoc/ca.pem
+Proxy__UseForwardedHeaders=true
+Proxy__KnownProxies__0=<traefik ip>
+```
+
+`TrustSubjectAssertion` cannot be used with Traefik; the full certificate is always required.
+
+Testing without a proxy (Development only):
+
+```bash
+Authentication__Certificate__Mode=Header Authentication__Certificate__TrustStore=deploy/test-ca.pem dotnet run --project src/AuthHoc
+curl -s -H "X-SSL-Client-Cert: $(sed 's/ /%20/g;s/$/%0A/' client.pem | tr -d '\n')" \
+     localhost:5000/Account -o /dev/null -w '%{http_code}\n'      # 200 auto-register / 302 → /Login/Pending
+```
+
+---
+
+## 9. Claims API
+
+Every user has a set of claims per client. The user's own claims live under the pseudo-client
+`__authhoc__` (editable at `/Account/Claims` or `/api/me/claims`). A relying client stores its own
+claims about a user under its `client_id`. When a token or `userinfo` response is built for a client,
+the two are **composed**: start from the user's `__authhoc__` claims; a client claim with the same
+`type` replaces *all* user values of that type; new types are added. Only the claim types released by
+the granted scopes (resource `ClaimTypes`, plus standard `profile`/`email` types) appear in tokens.
+
+Authorization:
+
+| Route | Who | Rule |
+|---|---|---|
+| `/api/clients/{clientId}/users/{userId}/claims` | bearer token with `client_id` | token's `client_id` must equal `{clientId}`, or its `scope` contains `Admin:Scope` |
+| `/api/me/claims` | session cookie or bearer token with `sub` | operates on the caller's `__authhoc__` claims only |
+
+`{userId}` accepts either the user Id or the username. Bodies are JSON arrays of `{ "type", "value" }`.
+
+Using the sample seed (`svc-client` / `svc-secret`, user `alice`):
+
+```bash
+BASE=http://localhost:5000        # or :8080 in Docker
+
+# 1. client_credentials token for the service client
+TOKEN=$(curl -s -u svc-client:svc-secret -d grant_type=client_credentials -d scope=api.read \
+        $BASE/oidc/token | jq -r .access_token)
+
+# 2. list svc-client's claims about alice
+curl -s -H "Authorization: Bearer $TOKEN" $BASE/api/clients/svc-client/users/alice/claims
+# [{"type":"role","value":"reader"}]
+
+# 3. replace the whole set (PUT)
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '[{"type":"role","value":"editor"}]' $BASE/api/clients/svc-client/users/alice/claims
+
+# 4. add without removing (PATCH)
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '[{"type":"department","value":"ops"}]' $BASE/api/clients/svc-client/users/alice/claims
+
+# 5. delete one value, or every value of a type
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "$BASE/api/clients/svc-client/users/alice/claims/department?value=ops"
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN"  $BASE/api/clients/svc-client/users/alice/claims/department
+
+# 6. another client's claims → 403 (unless the token carries authhoc.admin)
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" $BASE/api/clients/other-client/users/alice/claims
+
+# 7. the user's own claims (cookie from the browser, or a user bearer token from the code flow)
+curl -s -H "Authorization: Bearer $USER_TOKEN" $BASE/api/me/claims
+curl -s -X PATCH -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' \
+     -d '[{"type":"nickname","value":"ali"}]' $BASE/api/me/claims
+curl -s -H "Authorization: Bearer $USER_TOKEN" "$BASE/api/me/claims/composed?client_id=svc-client"   # what svc-client sees
+```
+
+After step 3, `userinfo` for a token issued to `svc-client`'s users, and access tokens whose scope
+releases `role`, carry `role=editor` for alice instead of her own `role=member`.
+
+---
+
+## 10. Admin API
+
+All under `/api/admin`, policy `AuthHoc.Admin`: a bearer token whose `scope` contains `Admin:Scope`
+(`authhoc.admin` — give a confidential client that scope in `AllowedScopes` and use
+`client_credentials`), or the session cookie of a user with role `admin`. Responses never include
+password hashes, secret hashes or TOTP secrets.
+
+| Resource | Routes |
+|---|---|
+| Users | `GET /users?status=&q=&page=&pageSize=` · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims) |
+| Clients | `GET /clients` · `GET /clients/{id}` · `POST /clients` · `PUT /clients/{id}` · `DELETE /clients/{id}` · `POST /clients/{id}/secrets` (generates a secret, returns the plaintext **once**) · `DELETE /clients/{id}/secrets/{index}` |
+| Resources | `GET /resources` · `GET /resources/{id}` · `POST /resources` · `PUT /resources/{id}` · `DELETE /resources/{id}` |
+| Review | `GET /review` (users in `PendingReview`, with certificate subject/thumbprint) · `POST /review/{id}/approve` → Active · `POST /review/{id}/reject` → Disabled |
+
+`{id}` for users accepts Id or username.
+
+```bash
+ADMIN=$(curl -s -u ops-client:ops-secret -d grant_type=client_credentials -d scope=authhoc.admin $BASE/oidc/token | jq -r .access_token)
+curl -s -H "Authorization: Bearer $ADMIN" $BASE/api/admin/review
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/review/<userId>/approve
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/secrets     # {"secret":"…"} shown once
+```
+
+---
+
+## 11. Files in this directory
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | Three-stage image build; context is the repository root |
+| `docker-compose.yml` | Single container, in-memory DB, sample seed, port 8080 |
+| `docker-compose.postgres.yml` | Same plus `postgres:17` with healthcheck and persistent volume |
+| `nginx-cert-headers.conf` | nginx TLS termination with optional client certificates and forwarded headers |
+| `traefik-example.yml` | Traefik dynamic config: TLS options + `passTLSClientCert` middleware |

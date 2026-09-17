@@ -1,7 +1,14 @@
 {
   "Users": [
-    { "Username": "admin", "Password": "admin-password-change-me", "Roles": "admin" },
-    { "Username": "alice", "Password": "alice-password-change-me" }
+    {
+      "Username": "admin",
+      "Password": "admin-password-change-me",
+      "Roles": "admin"
+    },
+    {
+      "Username": "alice",
+      "Password": "alice-password-change-me"
+    }
   ],
   "Clients": [
     {
@@ -11,7 +18,15 @@
       "PostLogoutRedirectUris": [ "http://localhost:3000/" ],
       "AllowedGrants": "authorization_code refresh_token",
       "AllowedScopes": "openid profile email offline_access api.read",
-      "RequirePkce": true
+      "RequirePkce": true,
+      "Durations": {
+        "Code": "5m",
+        "AccessToken": "1h",
+        "IdToken": "5m",
+        "RefreshAbsolute": "30d",
+        "RefreshSliding": "15d",
+        "Consent": "30d"
+      }
     },
     {
       "Id": "svc-client",
@@ -35,6 +50,7 @@
   "Claims": [
     { "Username": "alice", "Type": "name", "Value": "Alice Example" },
     { "Username": "alice", "Type": "email", "Value": "alice@example.test" },
+    { "Username": "alice", "Type": "role", "Value": "member" },
     { "Username": "alice", "ClientId": "svc-client", "Type": "role", "Value": "reader" }
   ]
 }

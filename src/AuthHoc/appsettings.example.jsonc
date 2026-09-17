@@ -1,0 +1,169 @@
+// AuthHoc configuration reference.
+// Every key with its default. Copy what you need into appsettings.json (or appsettings.<Env>.json),
+// or set it as an environment variable using "__" as the separator:
+//   Database__ConnectionString=postgres://...   Authentication__Certificate__Mode=Header   Proxy__KnownProxies__0=10.0.0.2
+// This file is not loaded by the app; JSON with comments is for reading only.
+{
+  //////////////////////
+  // Hosting
+  //////////////////////
+
+  // Virtual directory when the app is served under a sub-path (e.g. "/auth"). Empty = root.
+  // Affects routes, the derived issuer, and generated redirect URLs.
+  "PathBase": "",
+
+  "AllowedHosts": "*",
+
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+
+  //////////////////////
+  // Database
+  //////////////////////
+  "Database": {
+    // URL-style connection string; the scheme selects the EF Core provider:
+    //   memory://<name>                                     in-memory (data lost on restart; dev/test)
+    //   postgres://user:pw@host:5432/db?sslmode=disable     PostgreSQL (postgresql:// also accepted)
+    //   sqlserver://user:pw@host:1433/db?TrustServerCertificate=true   SQL Server (mssql:// also accepted)
+    // A native provider string (Host=...;Database=...) is passed through verbatim and needs "Provider".
+    "ConnectionString": "memory://authhoc",
+
+    // InMemory | PostgreSQL | SqlServer. Only required when ConnectionString has no scheme.
+    "Provider": null,
+
+    // true: create the schema and import seed data, then exit 0. For init containers / one-off jobs.
+    "InitOnly": false
+  },
+
+  //////////////////////
+  // Seeding (idempotent upsert by Id / Username on every start)
+  //////////////////////
+  "Seed": {
+    // Path to a seed JSON file; see seed.example.json and deploy/README.md for the shape.
+    // Relative paths resolve against the content root (the app directory).
+    "File": null,
+
+    // Same shape as the file, bound from configuration. Merged with File (both may be set).
+    // Env-var form: Seed__Inline__Users__0__Username=admin  Seed__Inline__Users__0__Password=...
+    "Inline": null
+  },
+
+  //////////////////////
+  // OIDC / OAuth 2
+  //////////////////////
+  "Oidc": {
+    // Route prefix for authorize, token, userinfo and endsession.
+    // /.well-known/openid-configuration and /.well-known/jwks are always at the root (after PathBase).
+    "Path": "/oidc",
+
+    // Fixed issuer, e.g. "https://auth.example.test". null derives "scheme://host{PathBase}" from each
+    // request (with Proxy:UseForwardedHeaders, from the X-Forwarded-* values), so one instance can serve
+    // several host names. Set it explicitly when the public URL is not visible to the app.
+    "Issuer": null,
+
+    // Lifetime of auto-generated RSA-2048 signing keys, in days. A new key is created at half-life;
+    // the old key stays in the JWKS for one further lifetime so already-issued tokens still validate.
+    "KeyLifetimeDays": 90,
+
+    // Path to a PEM (PKCS#8 or RSA) private key to sign with instead of auto-generated keys.
+    // Disables rotation entirely.
+    "SigningKeyFile": null,
+
+    // How long a discovery document (per issuer) is cached in memory.
+    "DiscoveryCacheMinutes": 60,
+
+    // true: session cookie is Secure and metadata/redirects assume https.
+    // appsettings.Development.json sets this to false for plain-http local runs.
+    "RequireHttps": true
+  },
+
+  //////////////////////
+  // Authentication
+  //////////////////////
+  "Authentication": {
+    // Session cookie lifetime (sliding), in minutes.
+    "CookieLifetimeMinutes": 480,
+
+    "Password": {
+      // Minimum length enforced when a password is set or changed.
+      "MinLength": 12
+    },
+
+    // Client-certificate sign-in. See deploy/README.md "Certificate modes".
+    "Certificate": {
+      // None    disabled
+      // Kestrel TLS terminates at Kestrel; the certificate is read from the connection.
+      //         Configure the server certificate with Kestrel:Certificates:Default below.
+      // Header  TLS terminates at a reverse proxy (nginx/traefik) which forwards the certificate
+      //         and/or subject + verify result in headers. The app MUST only be reachable via the proxy.
+      "Mode": "None",
+
+      // Header names read in Header mode (nginx defaults shown; Traefik uses X-Forwarded-Tls-Client-Cert).
+      "Headers": {
+        // Full certificate: PEM, URL-encoded PEM (nginx $ssl_client_escaped_cert) or base64 DER.
+        "Certificate": "X-SSL-Client-Cert",
+        // Subject DN ($ssl_client_s_dn). Used with TrustSubjectAssertion.
+        "Subject": "X-SSL-Client-S-DN",
+        // Proxy's chain-validation result ($ssl_client_verify).
+        "Verify": "X-SSL-Client-Verify"
+      },
+
+      // Value of the Verify header that means "the proxy validated the chain".
+      "VerifySuccessValue": "SUCCESS",
+
+      // Trust anchors for client certificates: a PEM bundle file or a directory of .pem/.crt files.
+      // Chains are built against ONLY these roots (system roots are ignored). Required in Kestrel mode
+      // and in Header mode whenever a full certificate is forwarded.
+      "TrustStore": null,
+
+      // true: accept Subject + Verify headers as proof of identity when no full certificate is
+      // forwarded. Only safe when the proxy validates chains AND nothing else can reach the app.
+      "TrustSubjectAssertion": false,
+
+      // true: a valid certificate for an unknown subject creates an Active user (username = CN or DN).
+      // false: the user is created PendingReview and must be approved via the Admin API (/api/admin/review).
+      "AutoRegister": false
+    }
+  },
+
+  //////////////////////
+  // Reverse proxy
+  //////////////////////
+  "Proxy": {
+    // Honor X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host from trusted proxies.
+    // Needed behind any TLS-terminating proxy so the issuer, redirects and Secure cookies use https
+    // and the public host name.
+    "UseForwardedHeaders": false,
+
+    // CIDRs allowed to set forwarded headers (e.g. "10.0.0.0/8", "172.16.0.0/12"). Empty + no
+    // KnownProxies = forwarded headers are ignored even when UseForwardedHeaders is true.
+    "KnownNetworks": [],
+
+    // Individual proxy IPs allowed to set forwarded headers (e.g. "127.0.0.1").
+    "KnownProxies": []
+  },
+
+  //////////////////////
+  // Admin
+  //////////////////////
+  "Admin": {
+    // Scope that grants a bearer token cross-client access to the Claims API and full access to
+    // /api/admin/*. Users with role "admin" get the same via the session cookie.
+    "Scope": "authhoc.admin"
+  },
+
+  //////////////////////
+  // Kestrel (only when TLS terminates at the app, e.g. Certificate:Mode=Kestrel or no proxy)
+  //////////////////////
+  // "Kestrel": {
+  //   "Endpoints": { "Https": { "Url": "https://0.0.0.0:8443" } },
+  //   "Certificates": {
+  //     "Default": { "Path": "/etc/authhoc/server.pfx", "Password": "change-me" }
+  //     // or "Default": { "Path": "/etc/authhoc/server.pem", "KeyPath": "/etc/authhoc/server.key" }
+  //   }
+  // }
+}

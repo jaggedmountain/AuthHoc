@@ -1,0 +1,44 @@
+# AuthHoc + PostgreSQL 17. Standalone file (does not need docker-compose.yml):
+#
+#   docker compose -f deploy/docker-compose.postgres.yml up --build
+#
+# The database is created on first start (EnsureCreated) and seeded from seed.example.json because
+# ASPNETCORE_ENVIRONMENT=Development. For a real deployment drop that variable, set Seed__File to a
+# mounted seed file (or leave seeding off), change the postgres password, and put a TLS proxy in front.
+
+services:
+  authhoc:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: authhoc:latest
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ConnectionString: postgres://authhoc:authhoc@postgres:5432/authhoc?sslmode=disable
+    volumes:
+      - authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: authhoc
+      POSTGRES_PASSWORD: authhoc
+      POSTGRES_DB: authhoc
+    volumes:
+      - authhoc-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authhoc -d authhoc"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  authhoc-dpkeys:
+  authhoc-pgdata:
