@@ -1,0 +1,70 @@
+# Traefik (v2/v3) dynamic configuration for AuthHoc with TLS termination and optional
+# client certificates (Authentication__Certificate__Mode=Header).
+#
+# Traefik forwards the client certificate in ONE header, X-Forwarded-Tls-Client-Cert (URL-encoded PEM),
+# and optional parsed fields in X-Forwarded-Tls-Client-Cert-Info. It does not emit an nginx-style
+# "verify" header, so AuthHoc must validate the chain itself (TrustStore) and cannot use
+# TrustSubjectAssertion with Traefik.
+#
+# Matching AuthHoc settings:
+#   Authentication__Certificate__Mode=Header
+#   Authentication__Certificate__Headers__Certificate=X-Forwarded-Tls-Client-Cert
+#   Authentication__Certificate__TrustStore=/etc/authhoc/ca.pem
+#   Proxy__UseForwardedHeaders=true
+#   Proxy__KnownProxies__0=<traefik address>
+#
+# Traefik sets X-Forwarded-Proto / Host / For itself.
+#
+# SECURITY: the app must be reachable only through Traefik (docker network, no published 8080).
+
+tls:
+  options:
+    clientcert-optional:
+      minVersion: VersionTLS12
+      clientAuth:
+        # CA(s) whose client certificates are accepted. Optional: password/TOTP users present none.
+        caFiles:
+          - /etc/traefik/ca.pem
+        clientAuthType: VerifyClientCertIfGiven
+
+http:
+  middlewares:
+    authhoc-client-cert:
+      passTLSClientCert:
+        pem: true                    # full certificate -> X-Forwarded-Tls-Client-Cert
+        info:                        # parsed fields   -> X-Forwarded-Tls-Client-Cert-Info
+          subject:
+            commonName: true
+            organization: true
+            organizationalUnit: true
+            country: true
+            province: true
+            locality: true
+            serialNumber: true
+            domainComponent: true
+          issuer:
+            commonName: true
+            organization: true
+
+  routers:
+    authhoc:
+      rule: "Host(`auth.example.test`)"
+      entryPoints: [websecure]
+      tls:
+        options: clientcert-optional
+        # certResolver: letsencrypt
+      middlewares: [authhoc-client-cert]
+      service: authhoc
+
+  services:
+    authhoc:
+      loadBalancer:
+        servers:
+          - url: "http://authhoc:8080"
+
+# Docker-provider equivalent (labels on the authhoc service):
+#   traefik.http.routers.authhoc.rule=Host(`auth.example.test`)
+#   traefik.http.routers.authhoc.entrypoints=websecure
+#   traefik.http.routers.authhoc.tls.options=clientcert-optional@file
+#   traefik.http.routers.authhoc.middlewares=authhoc-client-cert@file
+#   traefik.http.services.authhoc.loadbalancer.server.port=8080

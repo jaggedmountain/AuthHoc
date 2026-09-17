@@ -1,17 +1,82 @@
 # AuthHoc
 
-An OAuth 2 / OpenID Connect server for ad-hoc deployments, with a Claims API so relying clients can
-attach their own per-user claims.
+An OAuth 2 / OpenID Connect server for ad-hoc deployments: one ASP.NET Core 10 process, one container,
+one config file. It issues tokens, signs users in with password, TOTP or client certificate, and exposes
+a Claims API so relying clients can attach their own per-user claims that compose over the user's own.
 
-- Plan: [`PLAN.md`](PLAN.md) · Requirements: [`Requirements.md`](Requirements.md)
-- Configuration & deployment: [`deploy/README.md`](deploy/README.md)
+- Configuration & deployment reference: [`deploy/README.md`](deploy/README.md)
+- Design / implementation plan: [`PLAN.md`](PLAN.md) · Requirements: [`Requirements.md`](Requirements.md)
 
 ## Quick start
 
 ```bash
-dotnet run --project src/AuthHoc          # http://localhost:5000, in-memory DB, seeds seed.example.json in Development
+# from source (Development: in-memory DB, seeds seed.example.json, plain http)
+dotnet run --project src/AuthHoc          # http://localhost:5000
 dotnet test
+
+# container
+docker compose -f deploy/docker-compose.yml up --build            # http://localhost:8080
+docker compose -f deploy/docker-compose.postgres.yml up --build   # same, backed by postgres:17
+```
+
+Sample accounts from `src/AuthHoc/seed.example.json`: `admin` / `admin-password-change-me` (role
+`admin`), `alice` / `alice-password-change-me`; public client `spa` (PKCE, redirect
+`http://localhost:3000/cb`); confidential client `svc-client` / `svc-secret` (`client_credentials`,
+scopes `api.read api.write`).
+
+```bash
+curl -s localhost:5000/.well-known/openid-configuration | jq .issuer
+TOKEN=$(curl -s -u svc-client:svc-secret -d grant_type=client_credentials -d scope=api.read localhost:5000/oidc/token | jq -r .access_token)
+curl -s -H "Authorization: Bearer $TOKEN" localhost:5000/api/clients/svc-client/users/alice/claims
 ```
 
 Tailwind CSS builds automatically before `dotnet build` when `npm` is on the path (first run installs
 `node_modules`). Without Node the build still succeeds; pass `-p:SkipTailwind=true` to skip explicitly.
+
+## What it does
+
+| Area | v1 |
+|---|---|
+| OIDC | `authorization_code` + PKCE (S256), `client_credentials`, `refresh_token` (rotating, sliding/absolute lifetimes); discovery + JWKS per request host; RS256 keys generated automatically and rotated at half-life |
+| Sign-in | password, password + TOTP (RFC 6238, self-enrolment with QR), client certificate |
+| Claims | per-user, per-client claims; user-owned (`__authhoc__`) claims composed with client claims; REST API for clients (`/api/clients/{clientId}/users/{userId}/claims`) and users (`/api/me/claims`) |
+| Admin | seeding from JSON/config; `/api/admin/{users,clients,resources,review}` behind a scope or the `admin` role |
+| Storage | EF Core: in-memory, PostgreSQL or SQL Server, chosen by connection-string scheme |
+| Hosting | Kestrel, with or without nginx/Traefik; sub-path via `PathBase`; forwarded headers |
+
+## Configuration at a glance
+
+Everything is a key in `appsettings.json` or an environment variable with `__` separators.
+`src/AuthHoc/appsettings.example.jsonc` lists every key with its default; the table in
+[`deploy/README.md`](deploy/README.md#2-configuration-keys) is the reference. The ones that matter first:
+
+```bash
+Database__ConnectionString=postgres://authhoc:pw@db:5432/authhoc?sslmode=disable   # or memory://x, sqlserver://…
+Seed__File=/etc/authhoc/seed.json
+Oidc__Issuer=https://auth.example.test        # optional; otherwise derived from the request
+Proxy__UseForwardedHeaders=true               # behind nginx/traefik
+Proxy__KnownProxies__0=10.0.0.2
+```
+
+## The three authentication modes
+
+| Mode | How | Configure |
+|---|---|---|
+| Password (+ TOTP) | Login page, session cookie. TOTP optional per user, enrolled at `/Account/Totp` | on by default; `Authentication:Password:MinLength`, `Authentication:CookieLifetimeMinutes` |
+| Certificate at Kestrel | TLS terminates in the app; client cert read from the connection and chain-validated against a private trust store | `Authentication:Certificate:Mode=Kestrel`, `TrustStore`, `Kestrel:Certificates:Default:*` |
+| Certificate via proxy headers | nginx/Traefik terminates TLS and forwards the cert (and optionally subject + verify result) in headers | `Authentication:Certificate:Mode=Header`, `TrustStore`, `Headers:*`; **app must be reachable only through the proxy** |
+
+Unknown but valid certificates either self-register (`AutoRegister=true`) or wait in `PendingReview`
+for an admin to approve. Details, nginx and Traefik snippets, and the security caveats are in
+[`deploy/README.md`](deploy/README.md#8-certificate-modes).
+
+## Layout
+
+```
+src/AuthHoc/        the app: Domain, Data, Oidc, Claims, Authentication, Admin, Pages (Razor + Tailwind)
+tests/AuthHoc.Tests xunit
+deploy/             Dockerfile, compose files, nginx/traefik snippets, configuration reference
+```
+
+Vertical slices, one purpose per file; `AuthHoc.Oidc` and `AuthHoc.Claims` only depend on `Domain` and
+`Abstractions` so they can be broken out into libraries later.

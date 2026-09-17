@@ -1,0 +1,30 @@
+# Minimal single-container deployment: in-memory database, seeded from seed.example.json.
+#
+#   docker compose -f deploy/docker-compose.yml up --build
+#   open http://localhost:8080/   (admin / admin-password-change-me, alice / alice-password-change-me)
+#
+# ASPNETCORE_ENVIRONMENT=Development applies appsettings.Development.json
+# (Seed:File=seed.example.json, Oidc:RequireHttps=false). Data lives only as long as the container;
+# use docker-compose.postgres.yml for persistence.
+
+services:
+  authhoc:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: authhoc:latest
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # Any configuration key can be overridden here with `__` separators, e.g.
+      # Oidc__Issuer: https://auth.example.test
+      # Authentication__Certificate__Mode: Header
+    volumes:
+      # Data-protection keys wrap the signing keys and TOTP secrets stored in the database.
+      # Without this volume a replaced container can no longer decrypt them.
+      - authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys
+    restart: unless-stopped
+
+volumes:
+  authhoc-dpkeys:
