@@ -17,3 +17,6 @@ src/AuthHoc/wwwroot/css/app.css
 !deploy/**/*.example.pem
 appsettings.*.local.json
 .env
+
+# agent worktrees
+.worktrees/
