@@ -1,5 +1,6 @@
 using AuthHoc.Abstractions;
 using AuthHoc.Authentication;
+using AuthHoc.Authentication.Passkey;
 using AuthHoc.Domain;
 using Microsoft.AspNetCore.Authentication.Certificate;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -35,6 +36,11 @@ public static class AuthenticationServiceCollectionExtensions
 
         services.AddSingleton<TotpSecretProtector>();
         services.AddScoped<ITotpService, TotpService>();
+
+        services.AddSingleton(options.Passkey);
+        services.AddHttpContextAccessor();
+        services.AddScoped<IPasskeyService, PasskeyService>();
+        services.AddSingleton<PasskeyChallengeCookie>();
 
         services.AddSingleton<ISessionPrincipalFactory, SessionPrincipalFactory>();
         services.AddSingleton<IPostConfigureOptions<CookieAuthenticationOptions>, SessionCookieConfigurator>();

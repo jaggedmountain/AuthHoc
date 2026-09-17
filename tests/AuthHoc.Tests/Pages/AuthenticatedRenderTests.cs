@@ -76,7 +76,7 @@ public class AuthenticatedRenderTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private static ClaimsPrincipal Principal(User user, IEnumerable<string> amr, DateTimeOffset authTime, string sid)
+    internal static ClaimsPrincipal Principal(User user, IEnumerable<string> amr, DateTimeOffset authTime, string sid)
     {
         var claims = new List<Claim>
         {

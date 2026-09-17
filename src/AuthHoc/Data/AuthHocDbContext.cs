@@ -11,6 +11,7 @@ public class AuthHocDbContext(DbContextOptions<AuthHocDbContext> options) : DbCo
     public DbSet<UserClaim> UserClaims => Set<UserClaim>();
     public DbSet<Grant> Grants => Set<Grant>();
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
+    public DbSet<PasskeyCredential> PasskeyCredentials => Set<PasskeyCredential>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

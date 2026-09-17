@@ -25,6 +25,12 @@ public static class Constants
         public const string Otp = "otp";
         public const string X509 = "x509";
         public const string Pending = "pending";
+
+        // RFC 8176 values for a passkey: possession of a software-backed key, a presence test, and — when the
+        // authenticator checked a PIN or biometric — a second factor.
+        public const string SoftwareKey = "swk";
+        public const string UserPresence = "user";
+        public const string MultiFactor = "mfa";
     }
 
     public static class Scopes

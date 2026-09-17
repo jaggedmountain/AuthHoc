@@ -15,6 +15,7 @@ public class AccountModel(AuthHocDbContext db) : PageModel
     public IReadOnlyList<string> Amr { get; private set; } = [];
     public DateTimeOffset? AuthTime { get; private set; }
     public bool TotpEnabled { get; private set; }
+    public int PasskeyCount { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -30,6 +31,8 @@ public class AccountModel(AuthHocDbContext db) : PageModel
                 .Where(u => u.Id == userId)
                 .Select(u => u.TotpEnabled)
                 .SingleOrDefaultAsync(ct);
+
+            PasskeyCount = await db.PasskeyCredentials.AsNoTracking().CountAsync(c => c.UserId == userId, ct);
         }
     }
 
@@ -38,6 +41,9 @@ public class AccountModel(AuthHocDbContext db) : PageModel
     {
         Domain.Constants.Amr.Password => "Password",
         Domain.Constants.Amr.Otp => "Authenticator code",
+        Domain.Constants.Amr.SoftwareKey => "Passkey",
+        Domain.Constants.Amr.UserPresence => "User presence",
+        Domain.Constants.Amr.MultiFactor => "Two factors",
         Domain.Constants.Amr.X509 => "Certificate",
         Domain.Constants.Amr.Pending => "Pending review",
         _ => amr,

@@ -35,3 +35,54 @@ else
 
     <button type="submit" class="btn-primary w-full">Continue</button>
 </form>
+
+@if (Model.PasskeysEnabled)
+{
+    <div id="passkey-block" class="mt-6 hidden">
+        <div class="flex items-center gap-3 text-xs uppercase tracking-wider text-neutral-400">
+            <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>or<span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
+        </div>
+        <div id="passkey-error" class="alert-error mt-4 hidden" role="alert"></div>
+        <button type="button" id="passkey-signin" class="btn-secondary mt-4 w-full">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="10" cy="8" r="4" /><path stroke-linecap="round" d="M3 21a7 7 0 0 1 10-6.3M17 14v7m0-7 3 2m-3-2-3 2" />
+            </svg>
+            Sign in with a passkey
+        </button>
+    </div>
+
+    <script src="~/js/passkey.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            const block = document.getElementById("passkey-block");
+            const button = document.getElementById("passkey-signin");
+            const error = document.getElementById("passkey-error");
+            const returnUrl = document.querySelector('input[name="ReturnUrl"]').value;
+
+            // Only offer it where it can actually work.
+            if (!window.authhocPasskey?.supported()) return;
+            block.classList.remove("hidden");
+
+            button.addEventListener("click", async () => {
+                error.classList.add("hidden");
+                button.disabled = true;
+                try {
+                    const response = await window.authhocPasskey.authenticate(
+                        "/Login/Passkey?handler=Options", "/Login/Passkey?handler=Verify", returnUrl);
+                    if (response.ok) {
+                        window.location.assign((await response.json()).redirectTo);
+                        return;
+                    }
+                    error.textContent = (await response.json()).error ?? "That passkey could not be used to sign in.";
+                    error.classList.remove("hidden");
+                } catch (e) {
+                    if (e?.name !== "NotAllowedError") {
+                        error.textContent = "That passkey could not be used to sign in.";
+                        error.classList.remove("hidden");
+                    }
+                }
+                button.disabled = false;
+            });
+        })();
+    </script>
+}

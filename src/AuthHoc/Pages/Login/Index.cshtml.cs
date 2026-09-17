@@ -13,9 +13,13 @@ public class LoginModel(
     IPasswordSignIn passwordSignIn,
     ISessionPrincipalFactory principals,
     IDataProtectionProvider protection,
+    AuthHoc.Authentication.PasskeyOptions passkeys,
     TimeProvider time) : PageModel
 {
     public const string GenericFailure = "Incorrect username or password.";
+
+    /// <summary>Whether to offer the passkey button; the script hides it again if the browser cannot do WebAuthn.</summary>
+    public bool PasskeysEnabled => passkeys.Enabled;
 
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }

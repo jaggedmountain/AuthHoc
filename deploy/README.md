@@ -14,10 +14,11 @@ Contents
 6. [Data-protection keys (persist these)](#6-data-protection-keys-persist-these)
 7. [Reverse proxies, forwarded headers, PathBase](#7-reverse-proxies-forwarded-headers-pathbase)
 8. [Certificate modes](#8-certificate-modes)
-9. [Device flow](#9-device-flow)
-10. [Claims API](#10-claims-api)
-11. [Admin API](#11-admin-api)
-12. [Files in this directory](#12-files-in-this-directory)
+9. [Passkeys](#9-passkeys)
+10. [Device flow](#10-device-flow)
+11. [Claims API](#11-claims-api)
+12. [Admin API](#12-admin-api)
+13. [Files in this directory](#13-files-in-this-directory)
 
 ---
 
@@ -97,6 +98,12 @@ JSON layout.
 | `Authentication:CookieLifetimeMinutes` | `480` | Session cookie lifetime, sliding |
 | `Authentication:Password:MinLength` | `12` | Enforced when a password is set |
 | `Authentication:Certificate:Mode` | `None` | `None` / `Kestrel` / `Header` (section 8) |
+| `Authentication:Passkey:Enabled` | `true` | Offer passkey sign-in and enrolment |
+| `Authentication:Passkey:RelyingPartyId` | null | Bare domain the passkey is bound to; null derives it from the request host |
+| `Authentication:Passkey:RelyingPartyName` | `AuthHoc` | Name the authenticator shows when saving the passkey |
+| `Authentication:Passkey:Origins` | `[]` | Accepted browser origins; empty derives from the request |
+| `Authentication:Passkey:ChallengeLifetimeSeconds` | `300` | How long a ceremony challenge stays usable |
+| `Authentication:Passkey:RequireUserVerification` | `false` | Demand a PIN or biometric, not just presence |
 | `Authentication:Certificate:Headers:Certificate` | `X-SSL-Client-Cert` | Header carrying the full certificate (PEM, URL-encoded PEM, or base64 DER) |
 | `Authentication:Certificate:Headers:Subject` | `X-SSL-Client-S-DN` | Header carrying the subject DN |
 | `Authentication:Certificate:Headers:Verify` | `X-SSL-Client-Verify` | Header carrying the proxy's chain-validation result |
@@ -362,7 +369,75 @@ curl -s -H "X-SSL-Client-Cert: $(sed 's/ /%20/g;s/$/%0A/' client.pem | tr -d '\n
 
 ---
 
-## 9. Device flow
+## 9. Passkeys
+
+WebAuthn, passwordless. A user adds a passkey at `/Account/Passkeys` while signed in, then signs in from the
+button on `/Login` — no username typed, because the credential is discoverable and names its own account.
+
+Nothing needs configuring on a single host: the relying party id and the accepted origin are both derived
+from the request.
+
+### What is and is not implemented
+
+- **Algorithms:** ES256 (what essentially every passkey provider uses) and RS256. Anything else is refused at
+  registration rather than stored as a credential that could never be verified.
+- **Discoverable credentials only** (`residentKey: required`), which is what makes usernameless sign-in work.
+- **Attestation is requested as `none` and never verified.** Attestation answers "which model of authenticator
+  is this", and this server has no policy about that; passkey providers send `none` regardless. What binds a
+  passkey to an account is that the user was already signed in when they registered it. If you need to restrict
+  enrolment to specific hardware, this is the piece you would have to add.
+- **Checked on every assertion:** challenge (issued by us, single use, short-lived), origin, relying party id
+  hash, user presence, user verification when required, the signature itself, the user handle against the
+  stored credential, and the signature counter.
+
+### Signature counters
+
+Most passkey providers never implement one and report `0` forever, which the spec allows. A counter that has
+been non-zero and then fails to advance is treated as a possible cloned authenticator and the assertion is
+refused.
+
+### Relying party id and origins
+
+The RP id is a bare domain — no scheme, no port. The browser requires the page origin to be that domain or a
+subdomain of it.
+
+```bash
+# One host, nothing to configure:
+#   https://auth.example.test  -> RP id auth.example.test, origin https://auth.example.test
+
+# Share passkeys across subdomains:
+Authentication__Passkey__RelyingPartyId=example.test
+
+# Behind a proxy that rewrites the origin the browser sees:
+Authentication__Passkey__Origins__0=https://auth.example.test
+```
+
+`Proxy:UseForwardedHeaders` matters here: without it the app derives the RP id from the internal host and every
+ceremony fails the origin check. **Changing the RP id invalidates every passkey already registered** — they are
+bound to the domain they were created for.
+
+Passkeys need a secure context. Browsers treat `http://localhost` as secure, so local development works, but
+any other host must be HTTPS.
+
+An **IP address cannot be a relying party id** — the spec requires a registrable domain, so browsers refuse
+`https://192.0.2.10` outright. Reaching a dev instance on `http://127.0.0.1:5000` has the same problem: use
+`http://localhost:5000` instead, or give the host a real name. Everything else in AuthHoc works fine over an
+IP; passkeys are the exception.
+
+### Accounts with no password
+
+A user can have a passkey and no password at all — create them without one through the Admin API, then let
+them enrol. `/Account/Passkeys` refuses to remove the last passkey of a user who has no password, so nobody
+locks themselves out through the UI. An administrator can always set a password or clear credentials.
+
+### What sign-in records
+
+`amr` follows RFC 8176: `swk` (possession of the key) and `user` (presence test) always, plus `mfa` when the
+authenticator verified the user with a PIN or biometric. Relying clients see these in the ID token.
+
+---
+
+## 10. Device flow
 
 For input-constrained clients — a TV app, a CLI, anything without a browser. RFC 8628. The device gets two
 codes: one it polls with, one the person types on a phone or laptop.
@@ -424,7 +499,7 @@ refresh token when `offline_access` was and the client allows `refresh_token`.
 
 ---
 
-## 10. Claims API
+## 11. Claims API
 
 Every user has a set of claims per client. The user's own claims live under the pseudo-client
 `__authhoc__` (editable at `/Account/Claims` or `/api/me/claims`). A relying client stores its own
@@ -482,7 +557,7 @@ releases `role`, carry `role=editor` for alice instead of her own `role=member`.
 
 ---
 
-## 11. Admin API
+## 12. Admin API
 
 All under `/api/admin`, policy `AuthHoc.Admin`: a bearer token whose `scope` contains `Admin:Scope`
 (`authhoc.admin` — give a confidential client that scope in `AllowedScopes` and use
@@ -507,7 +582,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/se
 
 ---
 
-## 12. Files in this directory
+## 13. Files in this directory
 
 | File | Purpose |
 |---|---|

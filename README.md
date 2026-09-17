@@ -38,7 +38,7 @@ Tailwind CSS builds automatically before `dotnet build` when `npm` is on the pat
 | Area | v1 |
 |---|---|
 | OIDC | `authorization_code` + PKCE (S256), `client_credentials`, `refresh_token` (rotating, sliding/absolute lifetimes), device flow (RFC 8628) for TVs and CLIs; discovery + JWKS per request host; RS256 keys generated automatically and rotated at half-life |
-| Sign-in | password, password + TOTP (RFC 6238, self-enrolment with QR), client certificate |
+| Sign-in | passkeys (WebAuthn, passwordless and usernameless), password, password + TOTP (RFC 6238, self-enrolment with QR), client certificate |
 | Claims | per-user, per-client claims; user-owned (`__authhoc__`) claims composed with client claims; REST API for clients (`/api/clients/{clientId}/users/{userId}/claims`) and users (`/api/me/claims`) |
 | Admin | seeding from JSON/config; `/api/admin/{users,clients,resources,review}` behind a scope or the `admin` role |
 | Storage | EF Core: in-memory, PostgreSQL or SQL Server, chosen by connection-string scheme |
@@ -58,10 +58,11 @@ Proxy__UseForwardedHeaders=true               # behind nginx/traefik
 Proxy__KnownProxies__0=10.0.0.2
 ```
 
-## The three authentication modes
+## The authentication modes
 
 | Mode | How | Configure |
 |---|---|---|
+| Passkey | WebAuthn. Enrol at `/Account/Passkeys`, then sign in with no username or password at all | on by default; `Authentication:Passkey:*`. Needs HTTPS (or localhost) |
 | Password (+ TOTP) | Login page, session cookie. TOTP optional per user, enrolled at `/Account/Totp` | on by default; `Authentication:Password:MinLength`, `Authentication:CookieLifetimeMinutes` |
 | Certificate at Kestrel | TLS terminates in the app; client cert read from the connection and chain-validated against a private trust store | `Authentication:Certificate:Mode=Kestrel`, `TrustStore`, `Kestrel:Certificates:Default:*` |
 | Certificate via proxy headers | nginx/Traefik terminates TLS and forwards the cert (and optionally subject + verify result) in headers | `Authentication:Certificate:Mode=Header`, `TrustStore`, `Headers:*`; **app must be reachable only through the proxy** |

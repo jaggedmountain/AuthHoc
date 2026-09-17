@@ -41,7 +41,10 @@ public class AccountAndErrorModelTests
     [InlineData("otp", "Authenticator code")]
     [InlineData("x509", "Certificate")]
     [InlineData("pending", "Pending review")]
-    [InlineData("mfa", "mfa")]
+    [InlineData("swk", "Passkey")]
+    [InlineData("user", "User presence")]
+    [InlineData("mfa", "Two factors")]
+    [InlineData("unrecognised", "unrecognised")]   // anything unmapped shows as-is
     public void Amr_labels(string amr, string label) => AccountModel.DescribeAmr(amr).Should().Be(label);
 
     [Fact]

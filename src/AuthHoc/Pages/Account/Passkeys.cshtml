@@ -1,0 +1,118 @@
+@page
+@model AccountPasskeysModel
+@{
+    ViewData["Title"] = "Passkeys";
+    ViewData["Width"] = "max-w-lg";
+}
+<h1 class="text-xl font-semibold">Passkeys</h1>
+<p class="mt-2 text-neutral-600 dark:text-neutral-400">
+    Sign in with your fingerprint, face or device PIN instead of a password. The key itself never leaves your device.
+</p>
+
+@if (!Model.Enabled)
+{
+    <p class="mt-6 alert-info">Passkeys are turned off on this server.</p>
+}
+else
+{
+    <div id="passkey-error" class="alert-error mt-6 hidden" role="alert"></div>
+
+    @if (Model.Credentials.Count == 0)
+    {
+        <p class="mt-6 alert-info">You have no passkeys yet.</p>
+    }
+    else
+    {
+        <ul class="mt-6 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            @foreach (var credential in Model.Credentials)
+            {
+                <li class="px-4 py-3">
+                    <form method="post" asp-page-handler="Rename" class="flex items-center gap-3">
+                        <input type="hidden" name="id" value="@credential.Id" />
+                        <div class="min-w-0 flex-1">
+                            <input name="label" value="@credential.Label" maxlength="128"
+                                   class="field-input py-1 text-sm" aria-label="Passkey name" />
+                            <p class="mt-1 text-xs text-neutral-500">
+                                Added @credential.CreatedAt.ToString("d MMM yyyy")
+                                @if (credential.LastUsedAt is { } used)
+                                {
+                                    <text>· last used @used.ToString("d MMM yyyy")</text>
+                                }
+                                @if (credential.BackupEligible)
+                                {
+                                    <span class="badge-neutral ml-1">synced</span>
+                                }
+                            </p>
+                        </div>
+                        <button type="submit" class="btn-secondary px-3 py-1.5 text-xs">Save</button>
+                    </form>
+                    <form method="post" asp-page-handler="Remove" class="mt-2 text-right">
+                        <input type="hidden" name="id" value="@credential.Id" />
+                        <button type="submit" class="text-xs text-imperial-700 hover:underline dark:text-imperial-300"
+                                @(Model.IsOnlyWayIn ? "disabled" : "")>
+                            Remove
+                        </button>
+                    </form>
+                </li>
+            }
+        </ul>
+
+        @if (Model.IsOnlyWayIn)
+        {
+            <p class="mt-3 text-xs text-neutral-500">
+                This is the only way into your account, so it cannot be removed. Set a password or add another passkey first.
+            </p>
+        }
+    }
+
+    <form method="post" class="mt-8">
+        @* Present for its antiforgery token, which the script sends as a header. *@
+        <label class="field-label" for="passkey-label">Name for this device</label>
+        <input id="passkey-label" class="field-input" maxlength="128" placeholder="e.g. Work laptop" autocomplete="off" />
+        <button type="button" id="passkey-add" class="btn-primary mt-4 w-full">Add a passkey</button>
+    </form>
+
+    <p class="mt-6 text-center text-xs text-neutral-500">
+        <a href="/Account" class="link">Back to your account</a>
+    </p>
+
+    <script src="~/js/passkey.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            const button = document.getElementById("passkey-add");
+            const label = document.getElementById("passkey-label");
+            const error = document.getElementById("passkey-error");
+
+            const fail = (message) => {
+                error.textContent = message;
+                error.classList.remove("hidden");
+                button.disabled = false;
+                button.textContent = "Add a passkey";
+            };
+
+            if (!window.authhocPasskey?.supported()) {
+                button.disabled = true;
+                fail("This browser does not support passkeys.");
+                return;
+            }
+
+            button.addEventListener("click", async () => {
+                error.classList.add("hidden");
+                button.disabled = true;
+                button.textContent = "Follow your browser…";
+                try {
+                    const response = await window.authhocPasskey.register(
+                        "?handler=Options", "?handler=Verify", label.value.trim());
+                    if (response.ok) {
+                        window.location.reload();
+                        return;
+                    }
+                    fail((await response.json()).error ?? "That passkey could not be registered.");
+                } catch (e) {
+                    // NotAllowedError is the user cancelling or letting it time out — not worth alarming them.
+                    fail(e?.name === "NotAllowedError" ? "No passkey was created." : "That passkey could not be registered.");
+                }
+            });
+        })();
+    </script>
+}

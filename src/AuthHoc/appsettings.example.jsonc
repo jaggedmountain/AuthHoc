@@ -102,6 +102,31 @@
     },
 
     // Client-certificate sign-in. See deploy/README.md "Certificate modes".
+    // Passkeys (WebAuthn). Discoverable credentials, ES256 or RS256, attestation requested as "none"
+    // and not verified - what binds a passkey to an account is that the user was signed in when they added it.
+    "Passkey": {
+      "Enabled": true,
+
+      // Relying party id: a bare registrable domain, no scheme or port. null derives it from the request host,
+      // which is right for a single host. Set it to the parent domain to share passkeys across subdomains.
+      // Changing it invalidates every passkey already registered.
+      "RelyingPartyId": null,
+
+      // Name the authenticator shows the user when saving the passkey.
+      "RelyingPartyName": "AuthHoc",
+
+      // Origins accepted in clientDataJSON. Empty derives it from the request, which is correct behind a
+      // proxy that forwards host and scheme. List them when the browser sees a different origin than the app.
+      "Origins": [],
+
+      // How long a registration or sign-in challenge stays usable.
+      "ChallengeLifetimeSeconds": 300,
+
+      // Require the authenticator to verify the user (PIN, biometric) rather than just detect presence.
+      // false means "preferred": verification is requested and recorded in amr, but not demanded.
+      "RequireUserVerification": false
+    },
+
     "Certificate": {
       // None    disabled
       // Kestrel TLS terminates at Kestrel; the certificate is read from the connection.

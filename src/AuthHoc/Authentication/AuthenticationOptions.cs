@@ -5,6 +5,37 @@ public sealed class AuthenticationOptions
     public int CookieLifetimeMinutes { get; set; } = 480;
     public PasswordOptions Password { get; set; } = new();
     public CertificateOptions Certificate { get; set; } = new();
+    public PasskeyOptions Passkey { get; set; } = new();
+}
+
+public sealed class PasskeyOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// WebAuthn relying party id — a registrable domain that the browser origin is equal to or a subdomain of.
+    /// Null derives it from the request host, which is right for a single-host deployment. Set it to the parent
+    /// domain to share passkeys across subdomains. Changing it invalidates every registered passkey.
+    /// </summary>
+    public string? RelyingPartyId { get; set; }
+
+    /// <summary>Name the authenticator shows to the user when saving the passkey.</summary>
+    public string RelyingPartyName { get; set; } = "AuthHoc";
+
+    /// <summary>
+    /// Origins accepted in clientDataJSON. Empty derives the origin from the request, which is correct behind a
+    /// correctly configured proxy; list them explicitly when the browser sees a different origin than the app does.
+    /// </summary>
+    public List<string> Origins { get; set; } = [];
+
+    /// <summary>How long a ceremony challenge stays usable.</summary>
+    public int ChallengeLifetimeSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Demand that the authenticator verified the user (PIN, biometric) rather than merely detecting presence.
+    /// Off means "preferred": verification is requested and recorded in <c>amr</c>, but not required.
+    /// </summary>
+    public bool RequireUserVerification { get; set; }
 }
 
 public sealed class PasswordOptions

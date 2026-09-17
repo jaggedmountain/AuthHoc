@@ -65,6 +65,13 @@
         </span>
         <span class="@(Model.TotpEnabled ? "badge-accent" : "badge-neutral")">@(Model.TotpEnabled ? "On" : "Off")</span>
     </a>
+    <a href="/Account/Passkeys" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+        <span>
+            <span class="font-medium">Passkeys</span>
+            <span class="block text-xs text-neutral-500">Sign in with your fingerprint, face or device PIN</span>
+        </span>
+        <span class="@(Model.PasskeyCount > 0 ? "badge-accent" : "badge-neutral")">@(Model.PasskeyCount > 0 ? $"{Model.PasskeyCount}" : "None")</span>
+    </a>
     <a href="/Account/Claims" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
         <span>
             <span class="font-medium">Claims</span>
