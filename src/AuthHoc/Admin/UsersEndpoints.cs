@@ -1,3 +1,4 @@
+using AuthHoc.Authentication;
 using AuthHoc.Data;
 using AuthHoc.Domain;
 using AuthHoc.Oidc.Extensions;
@@ -12,8 +13,6 @@ public static class UsersEndpoints
     private const int DefaultTake = 50;
     private const int MaxTake = 500;
     private const int MaxUsernameLength = 256;
-
-    private static readonly PasswordHasher<User> Hasher = new();
 
     public static RouteGroupBuilder Map(RouteGroupBuilder admin)
     {
@@ -66,7 +65,13 @@ public static class UsersEndpoints
         return user is null ? TypedResults.NotFound() : TypedResults.Ok(AdminUserLookup.ToDto(user));
     }
 
-    private static async Task<IResult> Create(CreateUserRequest request, AuthHocDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> Create(
+        CreateUserRequest request,
+        AuthHocDbContext db,
+        IPasswordHasher<User> hasher,
+        AuthenticationOptions auth,
+        TimeProvider time,
+        CancellationToken ct)
     {
         var v = new AdminValidation();
         var username = request.Username?.Trim();
@@ -74,8 +79,7 @@ public static class UsersEndpoints
             v.Add("username", "username is required.");
         else
             v.RequireMaxLength("username", username, MaxUsernameLength);
-        if (request.Password is { Length: 0 })
-            v.Add("password", "password must not be empty.");
+        RequirePasswordPolicy(v, request.Password, auth);
         if (v.HasErrors)
             return v.ToProblem();
 
@@ -92,7 +96,7 @@ public static class UsersEndpoints
             CreatedAt = time.GetUtcNow(),
         };
         if (request.Password is not null)
-            user.PasswordHash = Hasher.HashPassword(user, request.Password);
+            user.PasswordHash = hasher.HashPassword(user, request.Password);
 
         db.Users.Add(user);
         try
@@ -107,10 +111,18 @@ public static class UsersEndpoints
         return TypedResults.Created($"/api/admin/users/{user.Id}", AdminUserLookup.ToDto(user));
     }
 
-    private static async Task<IResult> Patch(string id, PatchUserRequest request, AuthHocDbContext db, CancellationToken ct)
+    private static async Task<IResult> Patch(
+        string id,
+        PatchUserRequest request,
+        AuthHocDbContext db,
+        IPasswordHasher<User> hasher,
+        AuthenticationOptions auth,
+        CancellationToken ct)
     {
-        if (request.Password is { Length: 0 })
-            return new AdminValidation().Add("password", "password must not be empty.").ToProblem();
+        var v = new AdminValidation();
+        RequirePasswordPolicy(v, request.Password, auth);
+        if (v.HasErrors)
+            return v.ToProblem();
 
         var user = await AdminUserLookup.FindAsync(db, id, ct);
         if (user is null)
@@ -121,7 +133,7 @@ public static class UsersEndpoints
         if (request.Roles is not null)
             user.Roles = NormalizeTokens(request.Roles);
         if (request.Password is not null)
-            user.PasswordHash = Hasher.HashPassword(user, request.Password);
+            user.PasswordHash = hasher.HashPassword(user, request.Password);
         if (request.ClearTotp == true)
         {
             user.TotpSecretProtected = null;
@@ -153,6 +165,17 @@ public static class UsersEndpoints
 
     private static IResult Conflict(string detail) =>
         TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "Conflict", detail: detail);
+
+    /// <summary>Null means "leave the password alone"; anything else must satisfy <c>Authentication:Password:MinLength</c>.</summary>
+    private static void RequirePasswordPolicy(AdminValidation v, string? password, AuthenticationOptions auth)
+    {
+        if (password is null)
+            return;
+        if (password.Length == 0)
+            v.Add("password", "password must not be empty.");
+        else if (password.Length < auth.Password.MinLength)
+            v.Add("password", $"password must be at least {auth.Password.MinLength} characters.");
+    }
 
     private static string NormalizeTokens(string? tokens) => ScopeTokens.Join(tokens.Tokens());
 
