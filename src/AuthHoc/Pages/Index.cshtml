@@ -1,7 +1,14 @@
 @page
 @model IndexModel
 @{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Welcome";
 }
-<h1 class="text-2xl font-semibold tracking-wide">AuthHoc</h1>
-<p class="mt-2 text-neutral-600 dark:text-neutral-400">Authentication for ad-hoc deployments.</p>
+<partial name="_Logo" />
+
+<p class="mt-6 text-center text-neutral-600 dark:text-neutral-400">
+    Authentication for ad-hoc deployments.
+</p>
+
+<div class="mt-8 flex justify-center">
+    <a href="/Login" class="btn-primary w-full">Sign in</a>
+</div>

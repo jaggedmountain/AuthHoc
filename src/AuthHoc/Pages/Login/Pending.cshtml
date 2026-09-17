@@ -1,0 +1,23 @@
+@page
+@model LoginPendingModel
+@{
+    ViewData["Title"] = "Awaiting review";
+}
+<partial name="_Logo" />
+
+<div class="mt-8 flex items-start gap-4">
+    <span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 ring-1 ring-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:ring-neutral-700" aria-hidden="true">
+        <svg class="size-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-12.25a.75.75 0 0 0-1.5 0V10c0 .2.08.39.22.53l2.5 2.5a.75.75 0 1 0 1.06-1.06l-2.28-2.28V5.75Z" clip-rule="evenodd"/></svg>
+    </span>
+    <div>
+        <h1 class="text-xl font-semibold">Awaiting review</h1>
+        <p class="mt-2 text-neutral-600 dark:text-neutral-400">
+            Your credentials were accepted, but an administrator has to approve your account before you can sign in.
+            Check back later.
+        </p>
+    </div>
+</div>
+
+<div class="mt-8">
+    <a href="/" class="btn-secondary w-full">Back to start</a>
+</div>

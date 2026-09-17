@@ -1,0 +1,37 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Sign in</h1>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Signed in as <span class="font-medium">@User.Identity.Name</span>. Confirm your password to continue.</p>
+}
+else
+{
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Use your AuthHoc username and password.</p>
+}
+
+<form method="post" class="mt-6 space-y-5" autocomplete="on">
+    @* Explicit value: asp-for would echo the raw (possibly non-local) ModelState attempt instead of the sanitized property. *@
+    <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+
+    <div asp-validation-summary="ModelOnly" class="alert-error [&>ul]:list-none" role="alert"></div>
+
+    <div>
+        <label asp-for="Username" class="field-label">Username</label>
+        <input asp-for="Username" class="field-input" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required />
+        <span asp-validation-for="Username" class="field-error"></span>
+    </div>
+
+    <div>
+        <label asp-for="Password" class="field-label">Password</label>
+        <input asp-for="Password" type="password" class="field-input" autocomplete="current-password" required />
+        <span asp-validation-for="Password" class="field-error"></span>
+    </div>
+
+    <button type="submit" class="btn-primary w-full">Continue</button>
+</form>

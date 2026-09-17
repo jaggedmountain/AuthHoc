@@ -1,0 +1,25 @@
+@page
+@model LoginTotpModel
+@{
+    ViewData["Title"] = "Verification code";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Verification code</h1>
+<p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Enter the 6-digit code from your authenticator app.</p>
+
+<form method="post" class="mt-6 space-y-5">
+    <div asp-validation-summary="ModelOnly" class="alert-error [&>ul]:list-none" role="alert"></div>
+
+    <div>
+        <label asp-for="Code" class="field-label">Code</label>
+        <input asp-for="Code" class="field-input text-center text-2xl tracking-[0.5em]" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus required />
+        <span asp-validation-for="Code" class="field-error"></span>
+    </div>
+
+    <button type="submit" class="btn-primary w-full">Verify</button>
+
+    <p class="text-center text-sm">
+        <a href="/Login" class="link">Start over</a>
+    </p>
+</form>

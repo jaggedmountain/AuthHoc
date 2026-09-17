@@ -1,0 +1,26 @@
+@*
+    Brand mark: a wide Roman eagle standard (aquila) above the "AUTH HOC" wordmark.
+    Keep in sync with wwwroot/img/logo.svg (same paths; that file is used as the favicon).
+*@
+<div class="flex flex-col items-center text-center">
+    <svg class="h-20 w-auto text-imperial-700 dark:text-imperial-300" viewBox="0 0 250 100" fill="currentColor" role="img" aria-label="AuthHoc eagle standard" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <path id="wing" d="M118 34 C102 18 72 8 12 6 L16 12 C40 12 60 16 80 22 L24 20 L28 26 C50 27 70 31 88 36 L36 34 L40 40 C62 41 82 45 100 48 L54 48 L58 54 C82 55 102 56 118 52 Z"/>
+            <path id="ribbon" d="M44 64 L38 88 L52 88 L50 64 Z"/>
+        </defs>
+        <use href="#wing"/>
+        <use href="#wing" transform="matrix(-1 0 0 1 250 0)"/>
+        <ellipse cx="125" cy="40" rx="10" ry="15"/>
+        <path d="M111 48 L118 60 L125 63 L132 60 L139 48 Z"/>
+        <circle cx="125" cy="22" r="7"/>
+        <path d="M130 19 L141 23 L130 27 Z"/>
+        <rect x="122" y="60" width="6" height="40"/>
+        <rect x="30" y="58" width="190" height="6" rx="1"/>
+        <circle cx="30" cy="61" r="5"/>
+        <circle cx="220" cy="61" r="5"/>
+        <rect x="107" y="70" width="36" height="16" rx="2"/>
+        <use href="#ribbon"/>
+        <use href="#ribbon" transform="matrix(-1 0 0 1 250 0)"/>
+    </svg>
+    <span class="wordmark mt-4 text-3xl text-neutral-800 dark:text-neutral-100">Auth Hoc</span>
+</div>

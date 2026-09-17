@@ -1,3 +1,107 @@
 @import "tailwindcss";
 
 @source "../Pages";
+
+/*
+  AuthHoc theme.
+  One accent (imperial red), neutral surfaces, a serif display face for the wordmark.
+  Dark mode follows prefers-color-scheme (Tailwind v4 default for `dark:`).
+*/
+@theme {
+  --font-display: Georgia, "Times New Roman", Times, serif;
+
+  --color-imperial-50: oklch(0.97 0.014 22);
+  --color-imperial-100: oklch(0.93 0.032 22);
+  --color-imperial-200: oklch(0.86 0.065 22);
+  --color-imperial-300: oklch(0.76 0.11 22);
+  --color-imperial-400: oklch(0.66 0.16 24);
+  --color-imperial-500: oklch(0.56 0.19 25);
+  --color-imperial-600: oklch(0.48 0.18 26);
+  --color-imperial-700: oklch(0.41 0.16 26);
+  --color-imperial-800: oklch(0.34 0.13 26);
+  --color-imperial-900: oklch(0.28 0.10 26);
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+}
+
+/* "AUTH HOC" — chiseled small-caps serif with wide tracking. */
+@utility wordmark {
+  font-family: var(--font-display);
+  font-variant-caps: small-caps;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em; /* balances the trailing letter-spacing so the mark is optically centered */
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.7), 0 -1px 0 rgb(0 0 0 / 0.2);
+  @media (prefers-color-scheme: dark) {
+    text-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 -1px 0 rgb(255 255 255 / 0.12);
+  }
+}
+
+@utility card {
+  @apply rounded-2xl bg-white p-8 shadow-sm ring-1 ring-neutral-200 dark:bg-neutral-900 dark:ring-neutral-800;
+}
+
+@utility field-label {
+  @apply mb-1.5 block text-sm font-medium text-neutral-700 dark:text-neutral-300;
+}
+
+@utility field-input {
+  @apply block w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 shadow-xs
+    placeholder:text-neutral-400 focus:border-imperial-600 focus:outline-hidden focus:ring-2 focus:ring-imperial-600/30
+    dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500
+    dark:focus:border-imperial-400 dark:focus:ring-imperial-400/30;
+}
+
+@utility field-error {
+  @apply mt-1.5 block text-sm text-imperial-600 dark:text-imperial-300;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition
+    focus:outline-hidden focus-visible:ring-2 focus-visible:ring-imperial-600/40 focus-visible:ring-offset-2
+    focus-visible:ring-offset-white dark:focus-visible:ring-offset-neutral-900 disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn bg-imperial-600 text-white hover:bg-imperial-700 dark:bg-imperial-500 dark:hover:bg-imperial-400;
+}
+
+@utility btn-secondary {
+  @apply btn bg-white text-neutral-800 ring-1 ring-neutral-300 hover:bg-neutral-50
+    dark:bg-neutral-900 dark:text-neutral-100 dark:ring-neutral-700 dark:hover:bg-neutral-800;
+}
+
+@utility btn-quiet {
+  @apply btn text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900
+    dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100;
+}
+
+@utility badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset;
+}
+
+@utility badge-neutral {
+  @apply badge bg-neutral-100 text-neutral-700 ring-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:ring-neutral-700;
+}
+
+@utility badge-accent {
+  @apply badge bg-imperial-50 text-imperial-700 ring-imperial-200 dark:bg-imperial-900/40 dark:text-imperial-200 dark:ring-imperial-800;
+}
+
+@utility alert-error {
+  @apply rounded-lg border border-imperial-200 bg-imperial-50 px-4 py-3 text-sm text-imperial-800
+    dark:border-imperial-800 dark:bg-imperial-900/30 dark:text-imperial-200;
+}
+
+@utility alert-info {
+  @apply rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-700
+    dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300;
+}
+
+@utility link {
+  @apply font-medium text-imperial-700 underline-offset-4 hover:underline dark:text-imperial-300;
+}

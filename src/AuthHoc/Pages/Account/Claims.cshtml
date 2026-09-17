@@ -1,0 +1,101 @@
+@page
+@model AccountClaimsModel
+@{
+    ViewData["Title"] = "Claims";
+    ViewData["Width"] = "max-w-2xl";
+}
+<a href="/Account" class="link text-sm">&larr; Account</a>
+<h1 class="mt-3 text-xl font-semibold">Claims</h1>
+<p class="mt-2 text-neutral-600 dark:text-neutral-400">
+    Attributes about you that applications receive when you sign in. Your own claims apply everywhere;
+    an application can layer its own claims on top of them.
+</p>
+
+<section class="mt-8" aria-labelledby="own-claims">
+    <h2 id="own-claims" class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your claims</h2>
+
+    @if (Model.OwnClaims.Count == 0)
+    {
+        <p class="mt-3 alert-info">You haven't added any claims yet.</p>
+    }
+    else
+    {
+        <ul class="mt-3 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            @foreach (var claim in Model.OwnClaims)
+            {
+                <li class="flex items-center gap-3 px-4 py-2.5 text-sm">
+                    <span class="w-40 shrink-0 truncate font-mono text-neutral-500" title="@claim.Type">@claim.Type</span>
+                    <span class="min-w-0 flex-1 break-words text-neutral-900 dark:text-neutral-100">@claim.Value</span>
+                    <form method="post" asp-page-handler="Remove" asp-route-id="@claim.Id" asp-route-client_id="@Model.ClientId" class="shrink-0">
+                        <button type="submit" class="btn-quiet px-2 py-1 text-xs" aria-label="Remove claim @claim.Type = @claim.Value">Remove</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+
+    <form method="post" asp-page-handler="Add" asp-route-client_id="@Model.ClientId" class="mt-4 rounded-lg border border-dashed border-neutral-300 p-4 dark:border-neutral-700">
+        <div asp-validation-summary="ModelOnly" class="alert-error mb-3 [&>ul]:list-none" role="alert"></div>
+        <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
+            <div>
+                <label asp-for="NewType" class="field-label">Type</label>
+                <input asp-for="NewType" class="field-input font-mono" placeholder="email" autocapitalize="none" spellcheck="false" />
+                <span asp-validation-for="NewType" class="field-error"></span>
+            </div>
+            <div>
+                <label asp-for="NewValue" class="field-label">Value</label>
+                <input asp-for="NewValue" class="field-input" placeholder="me@example.com" />
+                <span asp-validation-for="NewValue" class="field-error"></span>
+            </div>
+            <button type="submit" class="btn-primary">Add</button>
+        </div>
+    </form>
+</section>
+
+<section class="mt-10" aria-labelledby="composed-claims">
+    <h2 id="composed-claims" class="text-xs font-semibold uppercase tracking-wider text-neutral-500">As seen by an application</h2>
+
+    @if (Model.Clients.Count == 0)
+    {
+        <p class="mt-3 alert-info">No applications are registered yet.</p>
+    }
+    else
+    {
+        <form method="get" class="mt-3 flex items-end gap-3">
+            <div class="flex-1">
+                <label for="client_id" class="field-label">Application</label>
+                <select id="client_id" name="client_id" class="field-input" onchange="this.form.requestSubmit()">
+                    <option value="">Choose an application…</option>
+                    @foreach (var client in Model.Clients)
+                    {
+                        <option value="@client.Id" selected="@(client.Id == Model.ClientId)">@client.Name</option>
+                    }
+                </select>
+            </div>
+            <noscript><button type="submit" class="btn-secondary">View</button></noscript>
+        </form>
+
+        @if (Model.Composed is not null)
+        {
+            <p class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+                <span class="font-medium text-neutral-900 dark:text-neutral-100">@Model.ComposedClientName</span> receives:
+            </p>
+            @if (Model.Composed.Count == 0)
+            {
+                <p class="mt-2 alert-info">No claims.</p>
+            }
+            else
+            {
+                <ul class="mt-2 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    @foreach (var claim in Model.Composed)
+                    {
+                        <li class="flex items-center gap-3 px-4 py-2.5 text-sm">
+                            <span class="w-40 shrink-0 truncate font-mono text-neutral-500" title="@claim.Type">@claim.Type</span>
+                            <span class="min-w-0 flex-1 break-words text-neutral-900 dark:text-neutral-100">@claim.Value</span>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    }
+</section>

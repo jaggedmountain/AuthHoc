@@ -1,0 +1,33 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<div class="flex items-start gap-4">
+    <span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-imperial-50 text-imperial-700 ring-1 ring-imperial-200 dark:bg-imperial-900/40 dark:text-imperial-200 dark:ring-imperial-800" aria-hidden="true">
+        <svg class="size-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-13a1 1 0 0 1 1 1v4a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1Zm0 9a1.25 1.25 0 1 0 0-2.5A1.25 1.25 0 0 0 10 14Z" clip-rule="evenodd"/></svg>
+    </span>
+    <div class="min-w-0">
+        <h1 class="text-xl font-semibold">@Model.Title</h1>
+        <p class="mt-2 text-neutral-600 dark:text-neutral-400">@Model.Message</p>
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorDescription))
+        {
+            <p class="mt-3 rounded-lg bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-700 break-words dark:bg-neutral-950 dark:text-neutral-300">@Model.ErrorDescription</p>
+        }
+    </div>
+</div>
+
+<dl class="mt-6 space-y-1 border-t border-neutral-200 pt-4 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-500">
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="flex gap-2"><dt class="w-20 shrink-0">Error</dt><dd class="font-mono">@Model.Error</dd></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.RequestId))
+    {
+        <div class="flex gap-2"><dt class="w-20 shrink-0">Request</dt><dd class="font-mono break-all">@Model.RequestId</dd></div>
+    }
+</dl>
+
+<div class="mt-6">
+    <a href="/" class="btn-secondary w-full">Back to start</a>
+</div>
