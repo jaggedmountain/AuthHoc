@@ -1,0 +1,283 @@
+using AuthHoc.Domain;
+using AuthHoc.Oidc.Extensions;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace AuthHoc.Data.Seeding;
+
+/// <summary>
+/// Idempotent upsert of a <see cref="SeedModel"/>.
+/// <list type="bullet">
+///   <item>Users match by <c>Id</c> when given, else by <c>Username</c>. Roles, Status, and any non-null certificate
+///     fields are overwritten. A plaintext <c>Password</c> is hashed with <see cref="IPasswordHasher{TUser}"/> only when
+///     the stored hash does not already verify it (so re-imports are no-ops); <c>{hash}…</c> is stored verbatim without the
+///     prefix. A <c>Totp</c> secret is DataProtection-wrapped (purpose <see cref="TotpProtectorPurpose"/>) and enables
+///     TOTP. Null <c>Password</c> / <c>Totp</c> leave the existing credential untouched.</item>
+///   <item>Clients and resources match by <c>Id</c> and are fully overwritten. Plaintext secrets become sha256 hex;
+///     <c>{hash}…</c> is kept as-is.</item>
+///   <item>Claims reference users by <c>Username</c>, are resolved to <c>UserId</c>, and are added only when the
+///     (UserId, ClientId, Type, Value) tuple does not exist. Never removed.</item>
+/// </list>
+/// </summary>
+public sealed class SeedImporter(
+    AuthHocDbContext db,
+    IPasswordHasher<User> passwordHasher,
+    IDataProtectionProvider dataProtection,
+    TimeProvider time,
+    ILogger<SeedImporter> logger)
+{
+    /// <summary>Same purpose string the Authentication slice uses for <see cref="User.TotpSecretProtected"/>.</summary>
+    public const string TotpProtectorPurpose = "AuthHoc.Totp";
+
+    private readonly IDataProtector _totpProtector = dataProtection.CreateProtector(TotpProtectorPurpose);
+
+    public async Task<SeedImportResult> ImportAsync(SeedModel seed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+
+        var users = new Dictionary<string, User>(StringComparer.OrdinalIgnoreCase);
+        foreach (var seedUser in seed.Users)
+        {
+            var user = await UpsertUserAsync(seedUser, cancellationToken);
+            users[user.Username] = user;
+        }
+
+        foreach (var seedClient in seed.Clients)
+            await UpsertClientAsync(seedClient, cancellationToken);
+
+        foreach (var seedResource in seed.Resources)
+            await UpsertResourceAsync(seedResource, cancellationToken);
+
+        await UpsertClaimsAsync(seed.Claims, users, cancellationToken);
+
+        var entries = db.ChangeTracker.Entries().ToList();
+        var result = new SeedImportResult(
+            entries.Count(e => e.State == EntityState.Added),
+            entries.Count(e => e.State == EntityState.Modified));
+
+        await db.SaveChangesAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<User> UpsertUserAsync(SeedUser seed, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(seed.Username))
+            throw new InvalidOperationException("Seed user without a Username.");
+
+        var user = await FindUserAsync(seed.Id, seed.Username, ct);
+        if (user is null)
+        {
+            user = new User
+            {
+                Id = string.IsNullOrWhiteSpace(seed.Id) ? Guid.NewGuid().ToString("n") : seed.Id,
+                Username = seed.Username,
+                CreatedAt = time.GetUtcNow(),
+            };
+            db.Users.Add(user);
+        }
+        else if (!string.Equals(user.Username, seed.Username, StringComparison.Ordinal))
+        {
+            if (await FindUserByNameAsync(seed.Username, ct) is not null)
+                throw new InvalidOperationException(
+                    $"Seed user '{seed.Id}' wants username '{seed.Username}', which belongs to another user.");
+            user.Username = seed.Username;
+        }
+
+        user.Roles = seed.Roles ?? string.Empty;
+        user.Status = seed.Status;
+        if (seed.CertificateThumbprint is not null) user.CertificateThumbprint = seed.CertificateThumbprint;
+        if (seed.CertificateSubject is not null) user.CertificateSubject = seed.CertificateSubject;
+
+        ApplyPassword(user, seed.Password);
+        ApplyTotp(user, seed.Totp);
+        return user;
+    }
+
+    private void ApplyPassword(User user, string? password)
+    {
+        if (string.IsNullOrEmpty(password))
+            return;
+
+        if (TryStripHashPrefix(password, out var hashed))
+        {
+            user.PasswordHash = hashed;
+            return;
+        }
+
+        if (user.PasswordHash is not null
+            && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password) != PasswordVerificationResult.Failed)
+            return;
+
+        user.PasswordHash = passwordHasher.HashPassword(user, password);
+    }
+
+    private void ApplyTotp(User user, string? secret)
+    {
+        if (string.IsNullOrEmpty(secret))
+            return;
+
+        if (TryStripHashPrefix(secret, out var alreadyProtected))
+        {
+            user.TotpSecretProtected = alreadyProtected;
+            user.TotpEnabled = true;
+            return;
+        }
+
+        if (user.TotpSecretProtected is null || !SameProtectedSecret(user.TotpSecretProtected, secret))
+            user.TotpSecretProtected = _totpProtector.Protect(secret);
+        user.TotpEnabled = true;
+    }
+
+    private bool SameProtectedSecret(string protectedValue, string plaintext)
+    {
+        try
+        {
+            return _totpProtector.Unprotect(protectedValue) == plaintext;
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<User?> FindUserAsync(string? id, string username, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            var byId = db.Users.Local.FirstOrDefault(u => u.Id == id)
+                ?? await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+            if (byId is not null)
+                return byId;
+        }
+        return await FindUserByNameAsync(username, ct);
+    }
+
+    private async Task<User?> FindUserByNameAsync(string username, CancellationToken ct) =>
+        db.Users.Local.FirstOrDefault(u => u.Username == username)
+        ?? await db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
+
+    private async Task UpsertClientAsync(SeedClient seed, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(seed.Id))
+            throw new InvalidOperationException("Seed client without an Id.");
+
+        var client = db.Clients.Local.FirstOrDefault(c => c.Id == seed.Id)
+            ?? await db.Clients.FirstOrDefaultAsync(c => c.Id == seed.Id, ct);
+        if (client is null)
+        {
+            client = new Client { Id = seed.Id };
+            db.Clients.Add(client);
+        }
+
+        client.Name = seed.Name ?? string.Empty;
+        client.Enabled = seed.Enabled;
+        client.Secrets = seed.Secrets.Select(ToSecret).ToList();
+        client.RedirectUris = [.. seed.RedirectUris];
+        client.PostLogoutRedirectUris = [.. seed.PostLogoutRedirectUris];
+        client.AllowedGrants = seed.AllowedGrants ?? string.Empty;
+        client.AllowedScopes = seed.AllowedScopes ?? string.Empty;
+        client.RequirePkce = seed.RequirePkce;
+        client.SkipConsent = seed.SkipConsent;
+        client.Durations = Copy(seed.Durations ?? new ClientDurations());
+    }
+
+    private static ClientSecret ToSecret(string secret)
+    {
+        if (string.IsNullOrEmpty(secret))
+            throw new InvalidOperationException("Seed client secret is empty.");
+
+        var value = TryStripHashPrefix(secret, out var hashed) ? hashed : secret.Sha256Hex();
+        return new ClientSecret { Kind = SecretKind.Sha256, Value = value };
+    }
+
+    private static ClientDurations Copy(ClientDurations d) => new()
+    {
+        Code = d.Code,
+        AccessToken = d.AccessToken,
+        IdToken = d.IdToken,
+        RefreshAbsolute = d.RefreshAbsolute,
+        RefreshSliding = d.RefreshSliding,
+        Consent = d.Consent,
+    };
+
+    private async Task UpsertResourceAsync(Resource seed, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(seed.Id))
+            throw new InvalidOperationException("Seed resource without an Id.");
+
+        var resource = db.Resources.Local.FirstOrDefault(r => r.Id == seed.Id)
+            ?? await db.Resources.FirstOrDefaultAsync(r => r.Id == seed.Id, ct);
+        if (resource is null)
+        {
+            resource = new Resource { Id = seed.Id };
+            db.Resources.Add(resource);
+        }
+
+        resource.Name = seed.Name ?? string.Empty;
+        resource.Scopes = seed.Scopes
+            .Select(s => new Scope { Name = s.Name, Description = s.Description, ClaimTypes = s.ClaimTypes ?? string.Empty })
+            .ToList();
+    }
+
+    private async Task UpsertClaimsAsync(List<SeedClaim> claims, Dictionary<string, User> seededUsers, CancellationToken ct)
+    {
+        if (claims.Count == 0)
+            return;
+
+        var existing = new HashSet<(string UserId, string ClientId, string Type, string Value)>();
+        var loadedUsers = new HashSet<string>();
+
+        foreach (var claim in claims)
+        {
+            if (string.IsNullOrWhiteSpace(claim.Username) || string.IsNullOrWhiteSpace(claim.Type))
+                throw new InvalidOperationException("Seed claim requires Username and Type.");
+
+            if (!seededUsers.TryGetValue(claim.Username, out var user))
+            {
+                user = await FindUserByNameAsync(claim.Username, ct)
+                    ?? throw new InvalidOperationException(
+                        $"Seed claim '{claim.Type}' references unknown user '{claim.Username}'. Add the user to the seed or the database first.");
+                seededUsers[user.Username] = user;
+            }
+
+            if (loadedUsers.Add(user.Id))
+            {
+                var stored = await db.UserClaims.Where(c => c.UserId == user.Id).ToListAsync(ct);
+                foreach (var c in stored)
+                    existing.Add((c.UserId, c.ClientId, c.Type, c.Value));
+            }
+
+            var clientId = string.IsNullOrWhiteSpace(claim.ClientId) ? Constants.AuthHocClientId : claim.ClientId;
+            var value = claim.Value ?? string.Empty;
+            if (!existing.Add((user.Id, clientId, claim.Type, value)))
+                continue;
+
+            if (clientId != Constants.AuthHocClientId
+                && db.Clients.Local.All(c => c.Id != clientId)
+                && !await db.Clients.AnyAsync(c => c.Id == clientId, ct))
+                logger.LogWarning("Seed claim {Type} for {Username} references unknown client {ClientId}.", claim.Type, claim.Username, clientId);
+
+            db.UserClaims.Add(new UserClaim
+            {
+                UserId = user.Id,
+                ClientId = clientId,
+                Type = claim.Type,
+                Value = value,
+                CreatedAt = time.GetUtcNow(),
+            });
+        }
+    }
+
+    private static bool TryStripHashPrefix(string value, out string stripped)
+    {
+        if (value.StartsWith(SeedModel.HashedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            stripped = value[SeedModel.HashedPrefix.Length..];
+            return true;
+        }
+        stripped = value;
+        return false;
+    }
+}
