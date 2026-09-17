@@ -1,0 +1,44 @@
+using AuthHoc.Data;
+using AuthHoc.Domain;
+using AuthHoc.Oidc.Extensions;
+using Microsoft.EntityFrameworkCore;
+
+namespace AuthHoc.Oidc.Grants;
+
+/// <summary>Thin EF wrapper over <see cref="Grant"/>. Handles are hashed here; callers pass the plaintext code/token.</summary>
+public sealed class GrantStore(AuthHocDbContext db)
+{
+    public Task<Grant?> FindByHandleAsync(GrantKind kind, string handle, CancellationToken ct)
+    {
+        var hash = handle.Sha256Hex();
+        return db.Grants.FirstOrDefaultAsync(g => g.Kind == kind && g.HandleHash == hash, ct);
+    }
+
+    public async Task AddAsync(Grant grant, CancellationToken ct)
+    {
+        db.Grants.Add(grant);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    /// <summary>Revokes every live refresh grant in a rotation chain. Returns how many were revoked.</summary>
+    public async Task<int> RevokeChainAsync(string chainId, DateTimeOffset now, CancellationToken ct)
+    {
+        var live = await db.Grants
+            .Where(g => g.Kind == GrantKind.Refresh && g.ChainId == chainId && g.RevokedAt == null)
+            .ToListAsync(ct);
+
+        foreach (var grant in live)
+            grant.RevokedAt = now;
+
+        await db.SaveChangesAsync(ct);
+        return live.Count;
+    }
+
+    /// <summary>Non-revoked consent grants for a user/client pair (tracked, so callers may mutate and <see cref="SaveAsync"/>).</summary>
+    public Task<List<Grant>> ConsentsAsync(string userId, string clientId, CancellationToken ct) =>
+        db.Grants
+            .Where(g => g.Kind == GrantKind.Consent && g.UserId == userId && g.ClientId == clientId && g.RevokedAt == null)
+            .ToListAsync(ct);
+}

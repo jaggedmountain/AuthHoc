@@ -19,4 +19,13 @@ public class Grant
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? ConsumedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>
+    /// Refresh grants only: Id of the authorization-code grant that started the rotation chain.
+    /// Code replay or refresh-token reuse revokes every grant sharing this value.
+    /// </summary>
+    public string? ChainId { get; set; }
+
+    /// <summary>Refresh grants only: when the chain began. Rotation caps <see cref="ExpiresAt"/> at this plus <c>RefreshAbsolute</c>.</summary>
+    public DateTimeOffset? ChainStartedAt { get; set; }
 }
