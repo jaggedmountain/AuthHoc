@@ -20,7 +20,7 @@ public class LoginModelTests
 
     private LoginModel Model(string? returnUrl = null, string username = "alice", string password = "pw")
     {
-        var model = new LoginModel(_signIn, _principals, _protection, new AuthHoc.Authentication.PasskeyOptions(), FakeTime.At())
+        var model = new LoginModel(_signIn, _principals, _protection, new AuthHoc.Authentication.PasskeyOptions(), new AuthHoc.Authentication.RegistrationOptions(), FakeTime.At())
         {
             ReturnUrl = returnUrl,
             Username = username,

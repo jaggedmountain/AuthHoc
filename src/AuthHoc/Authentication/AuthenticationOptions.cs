@@ -6,6 +6,27 @@ public sealed class AuthenticationOptions
     public PasswordOptions Password { get; set; } = new();
     public CertificateOptions Certificate { get; set; } = new();
     public PasskeyOptions Passkey { get; set; } = new();
+    public RegistrationOptions Registration { get; set; } = new();
+    public InvitationOptions Invitation { get; set; } = new();
+}
+
+public sealed class RegistrationOptions
+{
+    /// <summary>Whether <c>/Register</c> accepts sign-ups at all. Off hides the page and the link to it.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Only accept registrations that carry a valid invitation; open sign-ups are refused.</summary>
+    public bool RequireInvitation { get; set; }
+}
+
+public sealed class InvitationOptions
+{
+    /// <summary>
+    /// A registration carrying a valid invitation creates an Active account, skipping the review queue.
+    /// Off puts invited registrations in the queue like any other. Exactly the meaning
+    /// <see cref="CertificateOptions.AutoRegister"/> has for a valid client certificate.
+    /// </summary>
+    public bool AutoRegister { get; set; } = true;
 }
 
 public sealed class PasskeyOptions

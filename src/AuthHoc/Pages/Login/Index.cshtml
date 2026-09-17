@@ -36,6 +36,13 @@ else
     <button type="submit" class="btn-primary w-full">Continue</button>
 </form>
 
+@if (Model.RegistrationEnabled)
+{
+    <p class="mt-4 text-center text-xs text-neutral-500">
+        No account yet? <a href="/Register" class="link">Create one</a>
+    </p>
+}
+
 @if (Model.PasskeysEnabled)
 {
     <div id="passkey-block" class="mt-6 hidden">

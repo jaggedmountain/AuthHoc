@@ -127,6 +127,21 @@
       "RequireUserVerification": false
     },
 
+    // Self-registration at /Register.
+    "Registration": {
+      "Enabled": true,
+
+      // Only accept registrations that carry a valid invitation; open sign-ups are refused.
+      "RequireInvitation": false
+    },
+
+    // Invitation tokens, minted by an admin at POST /api/admin/invitations.
+    "Invitation": {
+      // A valid invitation creates an Active account, skipping the review queue. Off queues invited
+      // registrations like any other. Exactly what Certificate:AutoRegister means for a valid client cert.
+      "AutoRegister": true
+    },
+
     "Certificate": {
       // None    disabled
       // Kestrel TLS terminates at Kestrel; the certificate is read from the connection.

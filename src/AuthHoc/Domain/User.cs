@@ -14,4 +14,7 @@ public class User
 
     /// <summary>Space-delimited roles. <see cref="Constants.AdminRole"/> gates the Admin API.</summary>
     public string Roles { get; set; } = string.Empty;
+
+    /// <summary>The invitation this account registered with, when it used one. Provenance for the admin list.</summary>
+    public string? InvitationId { get; set; }
 }

@@ -1,0 +1,61 @@
+@page
+@model RegisterModel
+@{
+    ViewData["Title"] = "Create an account";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Create an account</h1>
+@if (Model.InvitationRequired)
+{
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+        You will need an invitation code from an administrator.
+    </p>
+}
+else
+{
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+        With an invitation code your account is ready straight away. Without one it waits for an administrator to approve it.
+    </p>
+}
+
+<form method="post" class="mt-6 space-y-5" autocomplete="on">
+    <div asp-validation-summary="ModelOnly" class="alert-error [&>ul]:list-none" role="alert"></div>
+
+    <div>
+        <label asp-for="Username" class="field-label">Username</label>
+        <input asp-for="Username" class="field-input" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required />
+        <span asp-validation-for="Username" class="field-error"></span>
+    </div>
+
+    <div>
+        <label asp-for="Password" class="field-label">Password</label>
+        <input asp-for="Password" type="password" class="field-input" autocomplete="new-password" required />
+        <span asp-validation-for="Password" class="field-error"></span>
+    </div>
+
+    <div>
+        <label asp-for="Confirm" class="field-label">Confirm password</label>
+        <input asp-for="Confirm" type="password" class="field-input" autocomplete="new-password" required />
+        <span asp-validation-for="Confirm" class="field-error"></span>
+    </div>
+
+    <div>
+        <label asp-for="Invite" class="field-label">
+            Invitation code
+            @if (!Model.InvitationRequired)
+            {
+                <span class="font-normal text-neutral-500">(optional)</span>
+            }
+        </label>
+        <input asp-for="Invite" class="field-input font-mono text-sm" autocomplete="off" spellcheck="false"
+               required="@Model.InvitationRequired" />
+        <span asp-validation-for="Invite" class="field-error"></span>
+    </div>
+
+    <button type="submit" class="btn-primary w-full">Create account</button>
+</form>
+
+<p class="mt-6 text-center text-xs text-neutral-500">
+    Already have an account? <a href="/Login" class="link">Sign in</a>
+</p>

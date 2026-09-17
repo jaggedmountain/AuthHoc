@@ -16,6 +16,7 @@ public static class AdminEndpointRouteBuilderExtensions
         ClientsEndpoints.Map(admin);
         ResourcesEndpoints.Map(admin);
         ReviewEndpoints.Map(admin);
+        InvitationsEndpoints.Map(admin);
 
         return endpoints;
     }

@@ -1,5 +1,6 @@
 using AuthHoc.Abstractions;
 using AuthHoc.Authentication;
+using AuthHoc.Authentication.Invitations;
 using AuthHoc.Authentication.Passkey;
 using AuthHoc.Domain;
 using Microsoft.AspNetCore.Authentication.Certificate;
@@ -36,6 +37,11 @@ public static class AuthenticationServiceCollectionExtensions
 
         services.AddSingleton<TotpSecretProtector>();
         services.AddScoped<ITotpService, TotpService>();
+
+        services.AddSingleton(options.Registration);
+        services.AddSingleton(options.Invitation);
+        services.AddScoped<InvitationService>();
+        services.AddScoped<UserRegistration>();
 
         services.AddSingleton(options.Passkey);
         services.AddHttpContextAccessor();

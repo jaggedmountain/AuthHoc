@@ -15,10 +15,11 @@ Contents
 7. [Reverse proxies, forwarded headers, PathBase](#7-reverse-proxies-forwarded-headers-pathbase)
 8. [Certificate modes](#8-certificate-modes)
 9. [Passkeys](#9-passkeys)
-10. [Device flow](#10-device-flow)
-11. [Claims API](#11-claims-api)
-12. [Admin API](#12-admin-api)
-13. [Files in this directory](#13-files-in-this-directory)
+10. [Registration and invitations](#10-registration-and-invitations)
+11. [Device flow](#11-device-flow)
+12. [Claims API](#12-claims-api)
+13. [Admin API](#13-admin-api)
+14. [Files in this directory](#14-files-in-this-directory)
 
 ---
 
@@ -111,6 +112,9 @@ JSON layout.
 | `Authentication:Certificate:TrustStore` | null | PEM bundle file or directory of `.pem`/`.crt` trust anchors. System roots are not used |
 | `Authentication:Certificate:TrustSubjectAssertion` | `false` | Accept Subject + Verify headers without a full certificate. Keep off unless the proxy validates chains and is the only route in |
 | `Authentication:Certificate:AutoRegister` | `false` | Unknown valid certificate → Active user. Off → `PendingReview`, approve via Admin API |
+| `Authentication:Registration:Enabled` | `true` | Accept self-registration at `/Register` |
+| `Authentication:Registration:RequireInvitation` | `false` | Refuse sign-ups that carry no invitation |
+| `Authentication:Invitation:AutoRegister` | `true` | Valid invitation → Active user. Off → `PendingReview`, same meaning as the certificate switch above |
 | `Proxy:UseForwardedHeaders` | `false` | Honor `X-Forwarded-For/Proto/Host` from trusted proxies |
 | `Proxy:KnownNetworks` | `[]` | CIDRs allowed to set forwarded headers |
 | `Proxy:KnownProxies` | `[]` | IPs allowed to set forwarded headers |
@@ -437,7 +441,68 @@ authenticator verified the user with a PIN or biometric. Relying clients see the
 
 ---
 
-## 10. Device flow
+## 10. Registration and invitations
+
+There is no email or SMS verification, so an account gets in one of two ways: it **registers and waits** for an
+admin to approve it, or it **arrives pre-approved** with an invitation an admin issued.
+
+```
+/Register  ──no invitation──▶  PendingReview  ──▶  GET /api/admin/review  ──▶  approve
+           ──valid invitation─▶  Active  ──▶  signed in immediately
+```
+
+`Authentication:Invitation:AutoRegister` is what makes the second path skip the queue, and it means exactly
+what `Authentication:Certificate:AutoRegister` means for a valid client certificate: **on** creates an Active
+account, **off** creates a `PendingReview` one. Turn it off and an invitation still has to be valid to register,
+it just no longer counts as approval.
+
+### Issuing an invitation
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+     -d '{"uses":1,"expiresAt":"2026-12-31T00:00:00Z","label":"for Bob"}' \
+     $BASE/api/admin/invitations
+```
+```json
+{ "invitation": { "id": "3f2a…", "label": "for Bob", "usesTotal": 1, "usesRemaining": 1,
+                  "usesSpent": 0, "expiresAt": "2026-12-31T00:00:00+00:00", "status": "Active" },
+  "token": "8Kd2…" }
+```
+
+`uses` defaults to 1 — a single-use invitation. Set it higher for a token that covers a whole team; each
+registration decrements it. `expiresAt` may be omitted for a token that never expires. **The token is returned
+once**; only its sha256 is stored, so a lost token has to be reissued.
+
+Hand it over as a code to paste, or as a link that prefills the field:
+
+```
+https://auth.example.test/Register?invite=8Kd2…
+```
+
+### Managing them
+
+| | |
+|---|---|
+| `GET /api/admin/invitations?status=` | List; filter by `Active`, `Expired`, `Exhausted` or `Revoked`. Never returns tokens |
+| `GET /api/admin/invitations/{id}` | One, with `usesRemaining` and `usesSpent` |
+| `POST /api/admin/invitations/{id}/revoke` | Stop it immediately; 409 if already revoked |
+| `DELETE /api/admin/invitations/{id}` | Remove it outright |
+
+A registered account keeps the `invitationId` it used, so you can see which invitation let someone in.
+
+### Notes
+
+- A use is taken in the same transaction that creates the account, so a registration that fails — a taken
+  username, say — costs nothing. On PostgreSQL and SQL Server `UsesRemaining` is a concurrency token, so two
+  people racing for the last use cannot both win.
+- A wrong or expired code is an error on the form, not a silent fall-back to the queue: someone who was given a
+  code should find out it did not work rather than quietly joining a queue nobody is watching.
+- Registration always sets a password. Users can add a passkey afterwards at `/Account/Passkeys` (section 9).
+- `Registration:Enabled=false` hides `/Register` entirely and removes the link from the sign-in page.
+
+---
+
+## 11. Device flow
 
 For input-constrained clients — a TV app, a CLI, anything without a browser. RFC 8628. The device gets two
 codes: one it polls with, one the person types on a phone or laptop.
@@ -499,7 +564,7 @@ refresh token when `offline_access` was and the client allows `refresh_token`.
 
 ---
 
-## 11. Claims API
+## 12. Claims API
 
 Every user has a set of claims per client. The user's own claims live under the pseudo-client
 `__authhoc__` (editable at `/Account/Claims` or `/api/me/claims`). A relying client stores its own
@@ -557,7 +622,7 @@ releases `role`, carry `role=editor` for alice instead of her own `role=member`.
 
 ---
 
-## 12. Admin API
+## 13. Admin API
 
 All under `/api/admin`, policy `AuthHoc.Admin`: a bearer token whose `scope` contains `Admin:Scope`
 (`authhoc.admin` — give a confidential client that scope in `AllowedScopes` and use
@@ -570,6 +635,7 @@ password hashes, secret hashes or TOTP secrets.
 | Clients | `GET /clients` · `GET /clients/{id}` · `POST /clients` · `PUT /clients/{id}` · `DELETE /clients/{id}` · `POST /clients/{id}/secrets` (generates a secret, returns the plaintext **once**) · `DELETE /clients/{id}/secrets/{index}` |
 | Resources | `GET /resources` · `GET /resources/{id}` · `POST /resources` · `PUT /resources/{id}` · `DELETE /resources/{id}` |
 | Review | `GET /review` (users in `PendingReview`, with certificate subject/thumbprint) · `POST /review/{id}/approve` → Active · `POST /review/{id}/reject` → Disabled |
+| Invitations | `GET /invitations?status=` · `GET /invitations/{id}` · `POST /invitations` (`uses`, `expiresAt?`, `label?`; token returned once) · `POST /invitations/{id}/revoke` · `DELETE /invitations/{id}` — see [section 10](#10-registration-and-invitations) |
 
 `{id}` for users accepts Id or username.
 
@@ -582,7 +648,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/se
 
 ---
 
-## 13. Files in this directory
+## 14. Files in this directory
 
 | File | Purpose |
 |---|---|

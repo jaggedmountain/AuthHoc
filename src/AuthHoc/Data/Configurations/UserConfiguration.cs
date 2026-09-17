@@ -17,5 +17,6 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.CertificateSubject).HasMaxLength(1024);
         b.HasIndex(x => x.CertificateSubject);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        b.Property(x => x.InvitationId).HasMaxLength(64);
     }
 }
