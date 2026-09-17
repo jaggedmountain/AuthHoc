@@ -4,11 +4,13 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class OidcServiceCollectionExtensions
 {
-    /// <summary>Phase-0 stub. Agents B and C register keys, discovery, token issuer, grant handlers, bearer scheme.</summary>
+    /// <summary>Composition of the two Oidc sub-registrations. Do not add registrations here; use AddOidcCore / AddOidcFlows.</summary>
     public static IServiceCollection AddOidc(this IServiceCollection services, OidcOptions options)
     {
         services.AddSingleton(options);
         services.AddMemoryCache();
+        services.AddOidcCore(options);
+        services.AddOidcFlows(options);
         return services;
     }
 }
