@@ -38,7 +38,7 @@ COPY --from=build /app .
 # Pre-create the directory so a named volume mounted there inherits app's ownership.
 RUN mkdir -p /home/app/.aspnet/DataProtection-Keys && chown -R app:app /home/app/.aspnet
 
-ENV ASPNETCORE_URLS=http://+:8080
+# Listening port comes from the base image (ASPNETCORE_HTTP_PORTS=8080).
 EXPOSE 8080
 USER app
 

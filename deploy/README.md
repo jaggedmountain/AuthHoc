@@ -106,7 +106,7 @@ JSON layout.
 | `Admin:Scope` | `authhoc.admin` | Bearer scope granting cross-client Claims API access and the Admin API |
 | `Kestrel:Certificates:Default:Path` / `Password` | — | Server certificate when TLS terminates at Kestrel (`.pfx`, or `.pem` + `KeyPath`) |
 | `Kestrel:Endpoints:Https:Url` | — | e.g. `https://0.0.0.0:8443` |
-| `ASPNETCORE_URLS` | `http://+:8080` in the image | Listen addresses (env var) |
+| `ASPNETCORE_HTTP_PORTS` / `ASPNETCORE_URLS` | `8080` in the image | Listen port / addresses (env vars from the base image) |
 
 ---
 
@@ -424,7 +424,7 @@ password hashes, secret hashes or TOTP secrets.
 
 | Resource | Routes |
 |---|---|
-| Users | `GET /users?status=&q=&page=&pageSize=` · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims) |
+| Users | `GET /users?status=&q=&skip=&take=` (take ≤ 500) · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims) |
 | Clients | `GET /clients` · `GET /clients/{id}` · `POST /clients` · `PUT /clients/{id}` · `DELETE /clients/{id}` · `POST /clients/{id}/secrets` (generates a secret, returns the plaintext **once**) · `DELETE /clients/{id}/secrets/{index}` |
 | Resources | `GET /resources` · `GET /resources/{id}` · `POST /resources` · `PUT /resources/{id}` · `DELETE /resources/{id}` |
 | Review | `GET /review` (users in `PendingReview`, with certificate subject/thumbprint) · `POST /review/{id}/approve` → Active · `POST /review/{id}/reject` → Disabled |
@@ -435,7 +435,7 @@ password hashes, secret hashes or TOTP secrets.
 ADMIN=$(curl -s -u ops-client:ops-secret -d grant_type=client_credentials -d scope=authhoc.admin $BASE/oidc/token | jq -r .access_token)
 curl -s -H "Authorization: Bearer $ADMIN" $BASE/api/admin/review
 curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/review/<userId>/approve
-curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/secrets     # {"secret":"…"} shown once
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/secrets     # {"index":0,"secret":"…"} — plaintext shown once
 ```
 
 ---
