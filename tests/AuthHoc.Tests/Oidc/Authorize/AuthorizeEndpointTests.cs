@@ -37,13 +37,15 @@ public class AuthorizeEndpointTests : IDisposable
         _factory.Dispose();
     }
 
-    private async Task SeedClientAsync(bool skipConsent)
+    /// <summary>Seeds the client and the session user "alice" — Authorize re-checks the user's status on every request.</summary>
+    private async Task SeedClientAsync(bool skipConsent, UserStatus userStatus = UserStatus.Active)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
         var client = Builders.AClient().WithId(_clientId).WithRedirect(RedirectUri).Build();
         client.SkipConsent = skipConsent;
         db.Clients.Add(client);
+        db.Users.Add(Builders.AUser().WithId("alice").WithStatus(userStatus).Build());
         await db.SaveChangesAsync();
     }
 
@@ -93,6 +95,40 @@ public class AuthorizeEndpointTests : IDisposable
         var returnUrl = Query(response)["returnUrl"]!;
         returnUrl.Should().StartWith("/oidc/authorize?client_id=" + _clientId);
         returnUrl.Should().Contain("state=xyz").And.Contain("code_challenge=" + Challenge);
+    }
+
+    [Fact]
+    public async Task Pending_review_session_is_sent_to_the_pending_page_not_consent()
+    {
+        await SeedClientAsync(skipConsent: true, userStatus: UserStatus.PendingReview);
+
+        var response = await _http.SendAsync(Get(AuthorizeUrl(), _time.GetUtcNow()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.Should().StartWith("/Login/Pending");
+    }
+
+    [Fact]
+    public async Task Disabled_user_session_is_sent_back_to_login()
+    {
+        await SeedClientAsync(skipConsent: true, userStatus: UserStatus.Disabled);
+
+        var response = await _http.SendAsync(Get(AuthorizeUrl(), _time.GetUtcNow()));
+
+        response.Headers.Location!.OriginalString.Should().StartWith("/Login?returnUrl=");
+    }
+
+    [Fact]
+    public async Task Inactive_user_with_prompt_none_is_access_denied_at_the_client()
+    {
+        await SeedClientAsync(skipConsent: true, userStatus: UserStatus.PendingReview);
+
+        var response = await _http.SendAsync(Get(AuthorizeUrl(new() { ["prompt"] = "none" }), _time.GetUtcNow()));
+
+        var q = Query(response);
+        response.Headers.Location!.OriginalString.Should().StartWith(RedirectUri);
+        q["error"].Should().Be("access_denied");
+        q["state"].Should().Be("xyz");
     }
 
     [Fact]

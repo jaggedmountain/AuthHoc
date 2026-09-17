@@ -7,9 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AuthHoc.Tests.Admin;
 
 /// <summary>
-/// Boots the app with the test scheme standing in for the bearer scheme and a permissive Admin policy,
-/// on a private InMemory store. (The Phase-0 data stub ignores the connection string, so the store is
-/// re-registered here with a unique name to keep parallel test classes isolated.)
+/// Boots the app with the test scheme standing in for the bearer scheme and a permissive Admin policy.
+/// AppFactory already gives each instance its own InMemory store.
 /// </summary>
 internal static class AdminTestHost
 {
@@ -19,12 +18,10 @@ internal static class AdminTestHost
 
     public static AppFactory CreateFactory()
     {
-        var store = Guid.NewGuid().ToString("n");
         return new AppFactory
         {
             ConfigureServices = s =>
             {
-                s.AddDbContext<AuthHocDbContext>(o => o.UseInMemoryDatabase(store));
                 s.AddTestScheme(AuthHocSchemes.Bearer);
                 s.AddTestPolicy(AuthHocPolicies.Admin, AuthHocSchemes.Bearer);
             },

@@ -1,4 +1,5 @@
 using AuthHoc.Abstractions;
+using AuthHoc.Data;
 using AuthHoc.Domain;
 using AuthHoc.Oidc.Extensions;
 using AuthHoc.Oidc.Grants;
@@ -15,6 +16,7 @@ public sealed class AuthorizeEndpoint(
     AuthorizeRequestValidator validator,
     IConsentStore consent,
     GrantStore grants,
+    AuthHocDbContext db,
     OidcOptions options,
     TimeProvider time)
 {
@@ -59,6 +61,19 @@ public sealed class AuthorizeEndpoint(
                 resume = resume with { MaxAge = null };
 
             return LocalPage("~/Login", [("returnUrl", SelfUrl(ctx, resume))]);
+        }
+
+        // A session cookie proves who the user is, not that they may still obtain tokens: certificate sign-in
+        // creates PendingReview accounts (so the UI can show the waiting page) and admins can disable users mid-session.
+        var status = (await db.Users.FindAsync([session.Subject], ct))?.Status;
+        if (status != UserStatus.Active)
+        {
+            if (promptNone)
+                return ClientError("access_denied", "The user account is not active");
+
+            return status == UserStatus.PendingReview
+                ? LocalPage("~/Login/Pending", [])
+                : LocalPage("~/Login", [("returnUrl", SelfUrl(ctx, request))]);
         }
 
         var consentNeeded = !client.SkipConsent &&
