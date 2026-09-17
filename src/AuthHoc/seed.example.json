@@ -1,0 +1,40 @@
+{
+  "Users": [
+    { "Username": "admin", "Password": "admin-password-change-me", "Roles": "admin" },
+    { "Username": "alice", "Password": "alice-password-change-me" }
+  ],
+  "Clients": [
+    {
+      "Id": "spa",
+      "Name": "Sample SPA",
+      "RedirectUris": [ "http://localhost:3000/cb" ],
+      "PostLogoutRedirectUris": [ "http://localhost:3000/" ],
+      "AllowedGrants": "authorization_code refresh_token",
+      "AllowedScopes": "openid profile email offline_access api.read",
+      "RequirePkce": true
+    },
+    {
+      "Id": "svc-client",
+      "Name": "Sample service",
+      "Secrets": [ "svc-secret" ],
+      "AllowedGrants": "client_credentials",
+      "AllowedScopes": "api.read api.write",
+      "SkipConsent": true
+    }
+  ],
+  "Resources": [
+    {
+      "Id": "api",
+      "Name": "Sample API",
+      "Scopes": [
+        { "Name": "api.read", "Description": "Read your data", "ClaimTypes": "role" },
+        { "Name": "api.write", "Description": "Change your data", "ClaimTypes": "role" }
+      ]
+    }
+  ],
+  "Claims": [
+    { "Username": "alice", "Type": "name", "Value": "Alice Example" },
+    { "Username": "alice", "Type": "email", "Value": "alice@example.test" },
+    { "Username": "alice", "ClientId": "svc-client", "Type": "role", "Value": "reader" }
+  ]
+}

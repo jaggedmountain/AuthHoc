@@ -1,0 +1,34 @@
+namespace AuthHoc.Domain;
+
+public class Client
+{
+    public required string Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = true;
+    public List<ClientSecret> Secrets { get; set; } = [];
+    public List<string> RedirectUris { get; set; } = [];
+    public List<string> PostLogoutRedirectUris { get; set; } = [];
+
+    /// <summary>Space-delimited; see <see cref="Constants.GrantTypes"/>.</summary>
+    public string AllowedGrants { get; set; } = Constants.GrantTypes.AuthorizationCode;
+
+    /// <summary>Space-delimited scope names the client may request.</summary>
+    public string AllowedScopes { get; set; } = Constants.Scopes.OpenId;
+
+    public bool RequirePkce { get; set; } = true;
+    public bool SkipConsent { get; set; }
+    public ClientDurations Durations { get; set; } = new();
+
+    public bool IsPublic => Secrets.Count == 0;
+}
+
+/// <summary>Duration strings like "5m", "1h", "30d" — parsed by Oidc.Extensions.DurationString.</summary>
+public class ClientDurations
+{
+    public string Code { get; set; } = "5m";
+    public string AccessToken { get; set; } = "1h";
+    public string IdToken { get; set; } = "5m";
+    public string RefreshAbsolute { get; set; } = "30d";
+    public string RefreshSliding { get; set; } = "15d";
+    public string Consent { get; set; } = "30d";
+}

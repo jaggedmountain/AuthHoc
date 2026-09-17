@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AuthHoc/AuthHoc.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AuthHoc.Tests/AuthHoc.Tests.csproj" />
+  </Folder>
+</Solution>

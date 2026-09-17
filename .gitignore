@@ -1,0 +1,19 @@
+# dotnet
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.binlog
+
+# tailwind / node
+node_modules/
+src/AuthHoc/wwwroot/css/app.css
+
+# local secrets & data
+*.pfx
+*.pem
+!deploy/**/*.example.pem
+appsettings.*.local.json
+.env
