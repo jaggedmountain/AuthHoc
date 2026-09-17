@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using AuthHoc.Data;
 using AuthHoc.Oidc.Extensions;
+using AuthHoc.Oidc;
+using AuthHoc.Oidc.Device;
 using AuthHoc.Oidc.Grants;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -44,9 +46,12 @@ public sealed class GrantsHarness : IDisposable
     public GrantStore Grants { get; }
     public TokenResponseFactory Tokens { get; }
 
+    public OidcOptions Options { get; } = new();
+
     public CodeGrantHandler CodeHandler => new(Grants, Tokens, Time);
     public RefreshTokenGrantHandler RefreshHandler => new(Grants, Tokens, Time);
     public ClientCredentialsGrantHandler ClientCredentialsHandler => new(Tokens);
+    public DeviceCodeGrantHandler DeviceHandler => new(Grants, Tokens, Options, Time);
 
     public DateTimeOffset Now => Time.GetUtcNow();
 
@@ -125,7 +130,41 @@ public sealed class GrantsHarness : IDisposable
         return (grant, token);
     }
 
+    /// <summary>A pending device authorization: nobody has approved it and it has never been polled.</summary>
+    public (Grant Grant, string DeviceCode, string UserCode) AddDevice(
+        Client client, string scope = "openid offline_access api.read", Action<Grant>? configure = null)
+    {
+        var deviceCode = StringHashing.RandomHandle();
+        var userCode = UserCode.Generate();
+        var grant = new Grant
+        {
+            Kind = GrantKind.Device,
+            ClientId = client.Id,
+            HandleHash = deviceCode.Sha256Hex(),
+            UserCodeHash = UserCode.Normalize(userCode)!.Sha256Hex(),
+            Scope = scope,
+            CreatedAt = Now,
+            ExpiresAt = Now + TimeSpan.FromMinutes(Options.DeviceCodeLifetimeMinutes),
+        };
+        configure?.Invoke(grant);
+        Db.Grants.Add(grant);
+        Db.SaveChanges();
+        return (grant, deviceCode, userCode);
+    }
+
+    /// <summary>Marks a device grant approved by <see cref="UserId"/>, the way the verification page does.</summary>
+    public void ApproveDevice(Grant grant)
+    {
+        grant.UserId = UserId;
+        grant.AuthTime = Now;
+        grant.SessionId = "sid-device";
+        Db.SaveChanges();
+    }
+
     public Grant RefreshGrantFor(string token) => Db.Grants.Single(g => g.Kind == GrantKind.Refresh && g.HandleHash == token.Sha256Hex());
+
+    public Grant DeviceGrantFor(string deviceCode) =>
+        Db.Grants.Single(g => g.Kind == GrantKind.Device && g.HandleHash == deviceCode.Sha256Hex());
 
     public TokenDescriptor LastAccessDescriptor() =>
         Issuer.ReceivedCalls().Last(c => c.GetMethodInfo().Name == nameof(ITokenIssuer.IssueAccessTokenAsync)).GetArguments()[0] as TokenDescriptor

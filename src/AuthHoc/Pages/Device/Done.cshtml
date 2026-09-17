@@ -1,0 +1,21 @@
+@page
+@model DeviceDoneModel
+@{
+    ViewData["Title"] = Model.Heading;
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">@Model.Heading</h1>
+<p class="mt-2 text-neutral-600 dark:text-neutral-400">@Model.Detail</p>
+
+@if (Model.Success)
+{
+    <div class="mt-6 flex justify-center" aria-hidden="true">
+        <svg class="size-12 text-imperial-600 dark:text-imperial-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="9" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="m8 12 3 3 5-6" />
+        </svg>
+    </div>
+}
+
+<a href="/Account" class="btn-secondary mt-8 w-full">Back to your account</a>

@@ -29,6 +29,12 @@
       }
     },
     {
+      "Id": "tv",
+      "Name": "Sample living-room device",
+      "AllowedGrants": "urn:ietf:params:oauth:grant-type:device_code refresh_token",
+      "AllowedScopes": "openid profile email offline_access api.read"
+    },
+    {
       "Id": "svc-client",
       "Name": "Sample service",
       "Secrets": [ "svc-secret" ],

@@ -16,6 +16,7 @@ public class DiscoveryDocumentBuilderTests
         doc.TokenEndpoint.Should().Be("https://auth.example/base/oidc/token");
         doc.UserInfoEndpoint.Should().Be("https://auth.example/base/oidc/userinfo");
         doc.EndSessionEndpoint.Should().Be("https://auth.example/base/oidc/endsession");
+        doc.DeviceAuthorizationEndpoint.Should().Be("https://auth.example/base/oidc/device_authorization");
         doc.JwksUri.Should().Be("https://auth.example/base/.well-known/jwks");
     }
 
@@ -33,7 +34,8 @@ public class DiscoveryDocumentBuilderTests
         var doc = DiscoveryDocumentBuilder.Build("https://auth.example", new OidcOptions(), []);
 
         doc.ResponseTypesSupported.Should().Equal("code");
-        doc.GrantTypesSupported.Should().Equal("authorization_code", "client_credentials", "refresh_token");
+        doc.GrantTypesSupported.Should().Equal(
+            "authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code");
         doc.CodeChallengeMethodsSupported.Should().Equal("S256");
         doc.TokenEndpointAuthMethodsSupported.Should().Equal("client_secret_basic", "client_secret_post");
         doc.SubjectTypesSupported.Should().Equal("public");

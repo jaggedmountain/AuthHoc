@@ -1,6 +1,7 @@
 using AuthHoc.Abstractions;
 using AuthHoc.Oidc;
 using AuthHoc.Oidc.Authorize;
+using AuthHoc.Oidc.Device;
 using AuthHoc.Oidc.Grants;
 using AuthHoc.Oidc.Session;
 using AuthHoc.Oidc.Token;
@@ -28,7 +29,9 @@ public static class OidcFlowsRegistration
         services.AddScoped<IGrantHandler, CodeGrantHandler>();
         services.AddScoped<IGrantHandler, ClientCredentialsGrantHandler>();
         services.AddScoped<IGrantHandler, RefreshTokenGrantHandler>();
+        services.AddScoped<IGrantHandler, DeviceCodeGrantHandler>();
         services.AddScoped<TokenEndpoint>();
+        services.AddScoped<DeviceAuthorizationEndpoint>();
 
         services.AddScoped<UserInfoEndpoint>();
         services.AddScoped<EndSessionEndpoint>();
@@ -47,6 +50,9 @@ public static class OidcFlowsRegistration
 
         group.MapPost("/token",
             (TokenRequest request, HttpContext ctx, TokenEndpoint endpoint) => endpoint.HandleAsync(request, ctx, ctx.RequestAborted));
+
+        group.MapPost(DeviceAuthorizationEndpoint.Path,
+            (TokenRequest request, HttpContext ctx, DeviceAuthorizationEndpoint endpoint) => endpoint.HandleAsync(request, ctx, ctx.RequestAborted));
 
         group.MapMethods("/userinfo", getOrPost,
             (HttpContext ctx, UserInfoEndpoint endpoint) => endpoint.HandleAsync(ctx, ctx.RequestAborted))

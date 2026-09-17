@@ -37,7 +37,7 @@ Tailwind CSS builds automatically before `dotnet build` when `npm` is on the pat
 
 | Area | v1 |
 |---|---|
-| OIDC | `authorization_code` + PKCE (S256), `client_credentials`, `refresh_token` (rotating, sliding/absolute lifetimes); discovery + JWKS per request host; RS256 keys generated automatically and rotated at half-life |
+| OIDC | `authorization_code` + PKCE (S256), `client_credentials`, `refresh_token` (rotating, sliding/absolute lifetimes), device flow (RFC 8628) for TVs and CLIs; discovery + JWKS per request host; RS256 keys generated automatically and rotated at half-life |
 | Sign-in | password, password + TOTP (RFC 6238, self-enrolment with QR), client certificate |
 | Claims | per-user, per-client claims; user-owned (`__authhoc__`) claims composed with client claims; REST API for clients (`/api/clients/{clientId}/users/{userId}/claims`) and users (`/api/me/claims`) |
 | Admin | seeding from JSON/config; `/api/admin/{users,clients,resources,review}` behind a scope or the `admin` role |

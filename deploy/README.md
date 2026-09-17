@@ -14,9 +14,10 @@ Contents
 6. [Data-protection keys (persist these)](#6-data-protection-keys-persist-these)
 7. [Reverse proxies, forwarded headers, PathBase](#7-reverse-proxies-forwarded-headers-pathbase)
 8. [Certificate modes](#8-certificate-modes)
-9. [Claims API](#9-claims-api)
-10. [Admin API](#10-admin-api)
-11. [Files in this directory](#11-files-in-this-directory)
+9. [Device flow](#9-device-flow)
+10. [Claims API](#10-claims-api)
+11. [Admin API](#11-admin-api)
+12. [Files in this directory](#12-files-in-this-directory)
 
 ---
 
@@ -89,6 +90,9 @@ JSON layout.
 | `Oidc:KeyLifetimeDays` | `90` | Auto-generated RSA keys rotate at half of this (section 5) |
 | `Oidc:SigningKeyFile` | null | PEM private key to sign with instead of generated keys; disables rotation |
 | `Oidc:DiscoveryCacheMinutes` | `60` | In-memory cache of the discovery document, per issuer |
+| `Oidc:DeviceCodeLifetimeMinutes` | `10` | How long a device code and its user code stay valid (RFC 8628 `expires_in`) |
+| `Oidc:DevicePollIntervalSeconds` | `5` | Minimum gap between device polls; faster earns `slow_down` |
+| `Oidc:DeviceVerificationPath` | `/Device` | Page where the user types the code shown on the device |
 | `Oidc:RequireHttps` | `true` | Secure session cookie, https in metadata. `Development` sets `false` |
 | `Authentication:CookieLifetimeMinutes` | `480` | Session cookie lifetime, sliding |
 | `Authentication:Password:MinLength` | `12` | Enforced when a password is set |
@@ -159,7 +163,8 @@ example; the shape is `SeedModel` in `src/AuthHoc/Data/Seeding/SeedModel.cs`:
       "Secrets": [],                     // plaintext or {hash}sha256hex; empty list = public client
       "RedirectUris": [ "http://localhost:3000/cb" ],
       "PostLogoutRedirectUris": [ "http://localhost:3000/" ],
-      "AllowedGrants": "authorization_code refresh_token",   // + client_credentials
+      "AllowedGrants": "authorization_code refresh_token",   // + client_credentials,
+                                             // urn:ietf:params:oauth:grant-type:device_code
       "AllowedScopes": "openid profile email offline_access api.read",
       "RequirePkce": true,               // S256 always required for public clients regardless
       "SkipConsent": false,
@@ -357,7 +362,69 @@ curl -s -H "X-SSL-Client-Cert: $(sed 's/ /%20/g;s/$/%0A/' client.pem | tr -d '\n
 
 ---
 
-## 9. Claims API
+## 9. Device flow
+
+For input-constrained clients — a TV app, a CLI, anything without a browser. RFC 8628. The device gets two
+codes: one it polls with, one the person types on a phone or laptop.
+
+Give the client the grant (and no redirect URIs — it never receives one):
+
+```json
+{ "Id": "tv", "Name": "Living-room app",
+  "AllowedGrants": "urn:ietf:params:oauth:grant-type:device_code refresh_token",
+  "AllowedScopes": "openid profile email offline_access api.read" }
+```
+
+**1. The device asks for codes.** Client authentication is the same as at the token endpoint, so a public
+client sends only `client_id`. Omitting `scope` requests everything the client is allowed.
+
+```bash
+curl -s -d client_id=tv -d 'scope=openid offline_access api.read' \
+     localhost:5000/oidc/device_authorization
+```
+```json
+{ "device_code": "n0tAr3alC0de…", "user_code": "BCDF-GHJK",
+  "verification_uri": "http://localhost:5000/Device",
+  "verification_uri_complete": "http://localhost:5000/Device?user_code=BCDF-GHJK",
+  "expires_in": 600, "interval": 5 }
+```
+
+The device shows `user_code` and `verification_uri` (or a QR of `verification_uri_complete`).
+
+**2. The person approves.** They open the URL, sign in if they are not already, check the code matches what
+the device shows, and see which client is asking and for what before choosing Allow or Deny.
+
+**3. The device polls** the token endpoint every `interval` seconds:
+
+```bash
+curl -s -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+     -d client_id=tv -d device_code=n0tAr3alC0de… localhost:5000/oidc/token
+```
+
+| Answer | Meaning |
+|---|---|
+| `authorization_pending` | Nobody has answered yet — keep polling at `interval` |
+| `slow_down` | Polled faster than `interval`; per RFC 8628 add 5s and carry on |
+| `access_denied` | The user chose Deny — stop |
+| `expired_token` | `expires_in` elapsed — start again for fresh codes |
+| tokens | Approved; the device code is consumed and cannot be replayed |
+
+Tokens come back exactly as in any other grant, including `id_token` when `openid` was granted and a
+refresh token when `offline_access` was and the client allows `refresh_token`.
+
+### Notes
+
+- Only hashes of both codes are stored; the plaintext exists in the one response above.
+- User codes are 8 characters from a 20-character alphabet with no vowels and no look-alikes (`I/1`,
+  `O/0`, `U/V`) — readable off a screen, and ~2.6e10 combinations against a 10-minute window.
+- The verification page requires a signed-in user, so codes cannot be probed anonymously; a code that is
+  unknown, already answered, or expired is refused without saying which.
+- Approval is bound to the account that approved it and re-checked when tokens are minted: suspend the
+  user between approval and the device's next poll and the poll fails rather than issuing.
+
+---
+
+## 10. Claims API
 
 Every user has a set of claims per client. The user's own claims live under the pseudo-client
 `__authhoc__` (editable at `/Account/Claims` or `/api/me/claims`). A relying client stores its own
@@ -415,7 +482,7 @@ releases `role`, carry `role=editor` for alice instead of her own `role=member`.
 
 ---
 
-## 10. Admin API
+## 11. Admin API
 
 All under `/api/admin`, policy `AuthHoc.Admin`: a bearer token whose `scope` contains `Admin:Scope`
 (`authhoc.admin` — give a confidential client that scope in `AllowedScopes` and use
@@ -440,7 +507,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/se
 
 ---
 
-## 11. Files in this directory
+## 12. Files in this directory
 
 | File | Purpose |
 |---|---|

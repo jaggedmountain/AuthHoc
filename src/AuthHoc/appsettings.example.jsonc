@@ -76,6 +76,14 @@
     // How long a discovery document (per issuer) is cached in memory.
     "DiscoveryCacheMinutes": 60,
 
+    // Device flow (RFC 8628). How long a device code and its user code stay valid, and the minimum
+    // seconds between device polls of the token endpoint - polling faster earns "slow_down".
+    "DeviceCodeLifetimeMinutes": 10,
+    "DevicePollIntervalSeconds": 5,
+
+    // Page where a person types the code shown on the device. Local path, outside Oidc:Path.
+    "DeviceVerificationPath": "/Device",
+
     // true: session cookie is Secure and metadata/redirects assume https.
     // appsettings.Development.json sets this to false for plain-http local runs.
     "RequireHttps": true

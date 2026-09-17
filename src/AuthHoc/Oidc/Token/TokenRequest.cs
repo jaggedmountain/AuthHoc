@@ -18,6 +18,9 @@ public sealed record TokenRequest
     public string? RefreshToken { get; init; }
     public string? Scope { get; init; }
 
+    /// <summary>RFC 8628: the handle the device polls with.</summary>
+    public string? DeviceCode { get; init; }
+
     /// <summary>Credentials from the Authorization header, when present and well-formed.</summary>
     public BasicCredentials? Basic { get; init; }
 
@@ -46,6 +49,7 @@ public sealed record TokenRequest
             RedirectUri = Get("redirect_uri"),
             RefreshToken = Get("refresh_token"),
             Scope = Get("scope"),
+            DeviceCode = Get("device_code"),
             Basic = BasicCredentials.TryParse(authorizationHeader),
         };
     }

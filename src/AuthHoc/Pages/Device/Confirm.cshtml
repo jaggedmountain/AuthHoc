@@ -1,0 +1,47 @@
+@page
+@model DeviceConfirmModel
+@{
+    ViewData["Title"] = "Allow this device";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Allow this device?</h1>
+<p class="mt-2 text-neutral-600 dark:text-neutral-400">
+    <span class="font-semibold text-neutral-900 dark:text-neutral-100">@Model.ClientName</span>
+    is asking to use your AuthHoc account
+    <span class="font-medium text-neutral-800 dark:text-neutral-200">@User.Username()</span>.
+</p>
+
+<p class="mt-4 text-center font-mono text-lg tracking-[0.3em] text-neutral-700 dark:text-neutral-300">@Model.Code</p>
+<p class="mt-1 text-center text-xs text-neutral-500">Check this matches the code on the device.</p>
+
+@if (Model.Scopes.Count > 0)
+{
+    <h2 class="mt-6 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-500">It will be able to</h2>
+    <ul class="mt-3 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        @foreach (var scope in Model.Scopes)
+        {
+            <li class="flex items-start gap-3 px-4 py-3">
+                <svg class="mt-0.5 size-5 shrink-0 text-imperial-600 dark:text-imperial-300" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+                <div class="min-w-0">
+                    <p class="text-sm text-neutral-800 dark:text-neutral-200">@scope.Description</p>
+                    <p class="mt-0.5 font-mono text-xs text-neutral-500">@scope.Name</p>
+                </div>
+            </li>
+        }
+    </ul>
+}
+else
+{
+    <p class="mt-6 alert-info">The device did not request any specific permissions.</p>
+}
+
+<form method="post" class="mt-8 grid grid-cols-2 gap-3">
+    <input type="hidden" name="user_code" value="@Model.Code" />
+    <button type="submit" asp-page-handler="Deny" class="btn-secondary" formnovalidate>Deny</button>
+    <button type="submit" asp-page-handler="Allow" class="btn-primary">Allow</button>
+</form>
+
+<p class="mt-6 text-center text-xs text-neutral-500">
+    Only allow this if you started the request on the device yourself.
+</p>

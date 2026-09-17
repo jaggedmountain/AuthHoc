@@ -26,6 +26,12 @@ public sealed class TokenError : Exception
     public static TokenError UnsupportedGrantType(string description) => new("unsupported_grant_type", description);
     public static TokenError InvalidScope(string description) => new("invalid_scope", description);
 
+    // RFC 8628 §3.5 — the device grant's polling answers. All are 400s the device is expected to act on.
+    public static TokenError AuthorizationPending(string description) => new("authorization_pending", description);
+    public static TokenError SlowDown(string description) => new("slow_down", description);
+    public static TokenError AccessDenied(string description) => new("access_denied", description);
+    public static TokenError ExpiredToken(string description) => new("expired_token", description);
+
     public IResult ToResult() => new TokenErrorResult(this);
 
     private sealed class TokenErrorResult(TokenError error) : IResult

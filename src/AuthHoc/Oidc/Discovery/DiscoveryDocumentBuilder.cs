@@ -27,10 +27,17 @@ public static class DiscoveryDocumentBuilder
             TokenEndpoint: $"{issuer}{basePath}/token",
             UserInfoEndpoint: $"{issuer}{basePath}/userinfo",
             EndSessionEndpoint: $"{issuer}{basePath}/endsession",
+            DeviceAuthorizationEndpoint: $"{issuer}{basePath}{Device.DeviceAuthorizationEndpoint.Path}",
             JwksUri: $"{issuer}{JwksEndpoint.Path}",
             ResponseTypesSupported: ["code"],
             ResponseModesSupported: ["query", "form_post"],
-            GrantTypesSupported: [Constants.GrantTypes.AuthorizationCode, Constants.GrantTypes.ClientCredentials, Constants.GrantTypes.RefreshToken],
+            GrantTypesSupported:
+            [
+                Constants.GrantTypes.AuthorizationCode,
+                Constants.GrantTypes.ClientCredentials,
+                Constants.GrantTypes.RefreshToken,
+                Constants.GrantTypes.DeviceCode,
+            ],
             CodeChallengeMethodsSupported: ["S256"],
             TokenEndpointAuthMethodsSupported: ["client_secret_basic", "client_secret_post"],
             SubjectTypesSupported: ["public"],

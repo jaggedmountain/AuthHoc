@@ -39,6 +39,16 @@ public sealed class GrantStore(AuthHocDbContext db)
         return live.Count;
     }
 
+    /// <summary>
+    /// The pending device authorization for a normalized user code (tracked, so the verification page can approve or
+    /// deny it and <see cref="SaveAsync"/>). Codes are stored hashed, so the lookup is by hash.
+    /// </summary>
+    public Task<Grant?> FindByUserCodeAsync(string normalizedUserCode, CancellationToken ct)
+    {
+        var hash = normalizedUserCode.Sha256Hex();
+        return db.Grants.FirstOrDefaultAsync(g => g.Kind == GrantKind.Device && g.UserCodeHash == hash, ct);
+    }
+
     /// <summary>Non-revoked consent grants for a user/client pair (tracked, so callers may mutate and <see cref="SaveAsync"/>).</summary>
     public Task<List<Grant>> ConsentsAsync(string userId, string clientId, CancellationToken ct) =>
         db.Grants

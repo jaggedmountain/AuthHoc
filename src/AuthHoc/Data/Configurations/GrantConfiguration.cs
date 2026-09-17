@@ -21,5 +21,7 @@ public sealed class GrantConfiguration : IEntityTypeConfiguration<Grant>
         b.Property(x => x.CodeChallengeMethod).HasMaxLength(16);
         b.Property(x => x.ChainId).HasMaxLength(64);
         b.HasIndex(x => x.ChainId);
+        b.Property(x => x.UserCodeHash).HasMaxLength(128);
+        b.HasIndex(x => x.UserCodeHash);
     }
 }

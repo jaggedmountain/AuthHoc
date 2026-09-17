@@ -28,4 +28,13 @@ public class Grant
 
     /// <summary>Refresh grants only: when the chain began. Rotation caps <see cref="ExpiresAt"/> at this plus <c>RefreshAbsolute</c>.</summary>
     public DateTimeOffset? ChainStartedAt { get; set; }
+
+    /// <summary>
+    /// Device grants only: sha256 of the normalized user code the person types at the verification page.
+    /// <see cref="UserId"/> null means nobody has approved it yet; <see cref="RevokedAt"/> means the user denied it.
+    /// </summary>
+    public string? UserCodeHash { get; set; }
+
+    /// <summary>Device grants only: when the device last polled the token endpoint, for RFC 8628 <c>slow_down</c>.</summary>
+    public DateTimeOffset? LastPolledAt { get; set; }
 }

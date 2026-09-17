@@ -22,6 +22,9 @@ public static class SessionClaims
     public static IReadOnlyList<string> Amr(this ClaimsPrincipal principal) =>
         principal.FindAll(Constants.ClaimTypes.Amr).Select(c => c.Value).Distinct().ToList();
 
+    public static string? SessionId(this ClaimsPrincipal principal) =>
+        principal.FindFirst(Constants.ClaimTypes.SessionId)?.Value;
+
     public static DateTimeOffset? AuthTime(this ClaimsPrincipal principal)
     {
         var raw = principal.FindFirst(Constants.ClaimTypes.AuthTime)?.Value;
