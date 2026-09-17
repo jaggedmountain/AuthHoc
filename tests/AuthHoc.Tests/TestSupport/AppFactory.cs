@@ -19,18 +19,19 @@ public class AppFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.ConfigureAppConfiguration((_, config) =>
+
+        // Program.cs binds AppSettings from builder.Configuration before WAF's ConfigureAppConfiguration
+        // callbacks run, so overrides must go in via UseSetting (host configuration) to be seen at all.
+        var overrides = new Dictionary<string, string?>
         {
-            var overrides = new Dictionary<string, string?>
-            {
-                ["Database:ConnectionString"] = $"memory://{_dbName}",
-                ["Seed:File"] = null,
-                ["Oidc:RequireHttps"] = "false",
-            };
-            foreach (var (k, v) in Settings)
-                overrides[k] = v;
-            config.AddInMemoryCollection(overrides);
-        });
+            ["Database:ConnectionString"] = $"memory://{_dbName}",
+            ["Seed:File"] = null,
+            ["Oidc:RequireHttps"] = "false",
+        };
+        foreach (var (k, v) in Settings)
+            overrides[k] = v;
+        foreach (var (k, v) in overrides)
+            builder.UseSetting(k, v);
         builder.ConfigureServices(services => ConfigureServices?.Invoke(services));
     }
 }

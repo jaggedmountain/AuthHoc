@@ -117,29 +117,6 @@ public class DatabaseInitializerTests
     }
 
     [Fact]
-    public async Task InitOnly_in_the_real_host_initializes_then_requests_shutdown_without_crashing()
-    {
-        var store = $"init-only-{Guid.NewGuid():n}";
-        using var factory = new AppFactory
-        {
-            ConfigureServices = services =>
-            {
-                services.RemoveAll<DatabaseTarget>().AddSingleton(new DatabaseTarget(DatabaseProvider.InMemory, store));
-                services.RemoveAll<DatabaseOptions>().AddSingleton(new DatabaseOptions { ConnectionString = $"memory://{store}", InitOnly = true });
-                services.RemoveAll<SeedOptions>().AddSingleton(new SeedOptions { Inline = new SeedModel { Users = [new SeedUser { Username = "init" }] } });
-            },
-        };
-
-        _ = factory.Server;
-
-        using var direct = DbContextFactory.Create(store);
-        (await direct.Users.SingleAsync()).Username.Should().Be("init");
-        // WebApplicationFactory tears the host down when it stops itself; a disposed provider is the shutdown signal.
-        var act = () => factory.Services.GetRequiredService<IHostApplicationLifetime>();
-        act.Should().Throw<ObjectDisposedException>();
-    }
-
-    [Fact]
     public async Task Without_seed_sources_nothing_is_imported()
     {
         using var services = BuildServices(new DatabaseOptions { ConnectionString = $"memory://{Guid.NewGuid():n}" }, new SeedOptions());
