@@ -24,7 +24,7 @@ public class AuthorizeEndpointTests : IDisposable
         {
             ConfigureServices = s =>
             {
-                s.UseTestCookieScheme();
+                s.AddTestScheme(AuthHocSchemes.Cookie);
                 s.AddSingleton<TimeProvider>(_time);
             },
         };

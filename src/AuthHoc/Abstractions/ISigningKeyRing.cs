@@ -8,7 +8,7 @@ public interface ISigningKeyRing
     /// <summary>Newest non-retired key; creates the first key when none exists.</summary>
     Task<SigningCredentials> GetCurrentAsync(CancellationToken ct);
 
-    /// <summary>All keys still valid for verification (non-retired), newest first.</summary>
+    /// <summary>All keys still valid for verification — current, older, and retired keys within the grace period — newest first.</summary>
     Task<IReadOnlyList<JsonWebKey>> GetPublicKeysAsync(CancellationToken ct);
 
     Task RotateIfDueAsync(CancellationToken ct);
