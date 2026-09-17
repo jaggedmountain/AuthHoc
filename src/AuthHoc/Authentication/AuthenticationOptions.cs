@@ -30,6 +30,9 @@ public sealed class CertificateOptions
     /// <summary>PEM bundle file, or directory of .pem/.crt files, forming the trust anchors for client certs.</summary>
     public string? TrustStore { get; set; }
 
+    /// <summary>Check revocation (CRL/OCSP) while building the chain. Off by default: ad-hoc CAs rarely publish either.</summary>
+    public bool CheckRevocation { get; set; }
+
     /// <summary>Accept Subject + Verify headers without a full certificate. Only safe behind a trusted proxy.</summary>
     public bool TrustSubjectAssertion { get; set; }
 
