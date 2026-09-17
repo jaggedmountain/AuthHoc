@@ -29,6 +29,19 @@ public class RefreshTokenGrantHandlerTests : IDisposable
         return thrown.Which;
     }
 
+    [Theory]
+    [InlineData(UserStatus.Disabled)]
+    [InlineData(UserStatus.PendingReview)]
+    [InlineData(null)]
+    public async Task Refreshing_for_an_account_that_is_no_longer_active_fails(UserStatus? status)
+    {
+        // The refresh token outlives the account: disabling (or deleting) a user has to stop token issuance at once.
+        var (_, token) = _h.AddRefresh(_client);
+        _h.SetUserStatus(status);
+
+        await FailsWith(token, "invalid_grant");
+    }
+
     [Fact]
     public async Task Rotation_consumes_the_old_token_and_continues_the_chain()
     {

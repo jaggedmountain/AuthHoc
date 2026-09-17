@@ -97,21 +97,14 @@ public class AccountTotpModel(ITotpService totp, AuthHocDbContext db) : PageMode
         }
     }
 
-    /// <summary>
-    /// The contract does not say how <see cref="ITotpService.ConfirmEnrollmentAsync"/> reports a bad code, so both
-    /// signals are honored: an argument/state exception, or returning without enabling TOTP on the user.
-    /// </summary>
+    /// <summary>False when the code was wrong; anything else is a real failure and propagates to the error page.</summary>
     private async Task<bool> TryConfirmAsync(User user, string secret, string code, CancellationToken ct)
     {
         try
         {
             await totp.ConfirmEnrollmentAsync(user, secret, code, ct);
         }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-        catch (InvalidOperationException)
+        catch (InvalidTotpCodeException)
         {
             return false;
         }

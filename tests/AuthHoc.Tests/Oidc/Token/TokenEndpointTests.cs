@@ -44,6 +44,8 @@ public class TokenEndpointTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
         db.Clients.Add(Builders.AClient().WithId(_svc).WithSecretHash(Secret.Sha256Hex()).WithScopes("api.read api.write").Build());
         db.Clients.Add(Builders.AClient().WithId(_spa).Build());
+        // Token issuance re-reads the account behind a grant, so the subject of the seeded grants must exist.
+        db.Users.Add(Builders.AUser().WithId("alice").WithUsername("alice-" + Guid.NewGuid().ToString("n")[..8]).Build());
         db.SaveChanges();
     }
 

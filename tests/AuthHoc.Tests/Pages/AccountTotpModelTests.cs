@@ -80,7 +80,7 @@ public class AccountTotpModelTests
         var throwing = new AccountTotpModel(_totp, _db) { Secret = Enrollment.Secret, Code = "000000" };
         PageTest.Host(throwing, PageTest.SignedIn(sub: "u1"));
         _totp.ConfirmEnrollmentAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns<Task>(_ => throw new InvalidOperationException("bad code"));
+            .Returns<Task>(_ => throw new InvalidTotpCodeException());
         (await throwing.OnPostConfirmAsync(CancellationToken.None)).Should().BeOfType<PageResult>();
         PageTest.ModelErrors(throwing).Should().ContainSingle().Which.Should().Be(AccountTotpModel.ConfirmFailed);
     }

@@ -1,6 +1,7 @@
 using AuthHoc.Abstractions;
 using AuthHoc.Data;
 using AuthHoc.Domain;
+using Microsoft.AspNetCore.Authentication;
 using AuthHoc.Oidc.Extensions;
 using AuthHoc.Oidc.Grants;
 using Microsoft.AspNetCore.Http;
@@ -65,15 +66,18 @@ public sealed class AuthorizeEndpoint(
 
         // A session cookie proves who the user is, not that they may still obtain tokens: certificate sign-in
         // creates PendingReview accounts (so the UI can show the waiting page) and admins can disable users mid-session.
-        var status = (await db.Users.FindAsync([session.Subject], ct))?.Status;
+        var status = await db.FindStatusAsync(session.Subject, ct);
         if (status != UserStatus.Active)
         {
             if (promptNone)
                 return ClientError("access_denied", "The user account is not active");
 
-            return status == UserStatus.PendingReview
-                ? LocalPage("~/Login/Pending", [])
-                : LocalPage("~/Login", [("returnUrl", SelfUrl(ctx, request))]);
+            if (status == UserStatus.PendingReview)
+                return LocalPage("~/Login/Pending", []);
+
+            // Disabled or deleted: drop the session rather than bouncing a still-valid cookie back to the login page.
+            await ctx.SignOutAsync(AuthHocSchemes.Cookie);
+            return LocalPage("~/Login", [("returnUrl", SelfUrl(ctx, request))]);
         }
 
         var consentNeeded = !client.SkipConsent &&

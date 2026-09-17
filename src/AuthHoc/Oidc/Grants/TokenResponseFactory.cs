@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AuthHoc.Abstractions;
+using AuthHoc.Data;
 using AuthHoc.Domain;
 using AuthHoc.Oidc.Extensions;
 using AuthHoc.Oidc.Token;
@@ -16,12 +17,19 @@ public sealed class TokenResponseFactory(
     IClaimsComposer composer,
     ScopeResolver scopes,
     GrantStore grants,
+    AuthHocDbContext db,
     TimeProvider time)
 {
     public async Task<TokenResponse> CreateAsync(TokenIssuance issuance, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var client = issuance.Client;
+
+        // The grant outlives the account it was issued for: a code or refresh token stays redeemable after an admin
+        // disables or deletes the user, so the account is re-checked every time tokens are minted.
+        if (issuance.UserId is not null && await db.FindStatusAsync(issuance.UserId, ct) != UserStatus.Active)
+            throw TokenError.InvalidGrant("The user account is not active");
+
         var resolution = await scopes.ResolveAsync(issuance.Scope, ct);
         var subject = issuance.UserId ?? client.Id;
 

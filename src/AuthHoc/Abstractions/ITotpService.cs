@@ -11,6 +11,7 @@ public interface ITotpService
     TotpEnrollment BeginEnrollment(User user, string issuer);
 
     /// <summary>Verifies <paramref name="code"/> against <paramref name="secret"/>, then stores the protected secret and enables TOTP.</summary>
+    /// <exception cref="InvalidTotpCodeException">The code does not match the secret.</exception>
     Task ConfirmEnrollmentAsync(User user, string secret, string code, CancellationToken ct);
 }
 

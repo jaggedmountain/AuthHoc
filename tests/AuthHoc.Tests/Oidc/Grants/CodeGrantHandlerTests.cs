@@ -28,6 +28,19 @@ public class CodeGrantHandlerTests : IDisposable
         return thrown.Which;
     }
 
+    [Theory]
+    [InlineData(UserStatus.Disabled)]
+    [InlineData(UserStatus.PendingReview)]
+    [InlineData(null)]
+    public async Task Redeeming_a_code_for_an_account_that_is_no_longer_active_fails(UserStatus? status)
+    {
+        // Codes live for minutes; an account can be disabled between authorize and the token call.
+        var (_, code) = _h.AddCode(_client);
+        _h.SetUserStatus(status);
+
+        await FailsWith(Request(code), "invalid_grant");
+    }
+
     [Fact]
     public async Task Valid_code_yields_tokens_and_is_consumed()
     {

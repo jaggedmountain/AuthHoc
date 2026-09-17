@@ -211,6 +211,45 @@ public class AuthenticatedRenderTests : IAsyncLifetime
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>Changes the signed-in user's row out from under the live session.</summary>
+    private async Task UpdateUserAsync(Action<AuthHocDbContext, User> change)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
+        change(db, db.Users.Single(u => u.Id == _userId));
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Disabling_a_user_ends_their_live_session_on_the_next_request()
+    {
+        (await _client.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await UpdateUserAsync((_, user) => user.Status = UserStatus.Disabled);
+
+        var response = await _client.GetAsync("/Account");
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.AbsolutePath.Should().Be("/Login");
+    }
+
+    [Fact]
+    public async Task Deleting_a_user_ends_their_live_session_on_the_next_request()
+    {
+        await UpdateUserAsync((db, user) => db.Users.Remove(user));
+
+        (await _client.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [Fact]
+    public async Task Pending_review_keeps_its_session_so_the_waiting_page_can_be_shown()
+    {
+        // Certificate sign-in mints a session for unreviewed accounts on purpose; the capability checks live
+        // at authorize and token issuance, not at the cookie.
+        await UpdateUserAsync((_, user) => user.Status = UserStatus.PendingReview);
+
+        (await _client.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task Logout_confirms_then_ends_the_session()
     {

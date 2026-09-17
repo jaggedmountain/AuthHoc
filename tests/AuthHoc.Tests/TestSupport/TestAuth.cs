@@ -54,8 +54,12 @@ public sealed class TestAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder), IAuthenticationSignOutHandler
 {
+    /// <summary>Claims come from a header, so there is no ticket to drop — but the scheme has to accept a sign-out
+    /// the way the cookie scheme it stands in for does, instead of throwing.</summary>
+    public Task SignOutAsync(AuthenticationProperties? properties) => Task.CompletedTask;
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(TestAuth.HeaderName, out var raw) || string.IsNullOrWhiteSpace(raw))

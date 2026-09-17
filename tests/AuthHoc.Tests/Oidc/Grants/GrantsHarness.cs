@@ -16,11 +16,18 @@ public sealed class GrantsHarness : IDisposable
     public const string Verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     public const string Challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
+    /// <summary>The subject every seeded grant belongs to.</summary>
+    public const string UserId = "alice";
+
     public GrantsHarness()
     {
         Db = DbContextFactory.Create();
         Grants = new GrantStore(Db);
-        Tokens = new TokenResponseFactory(Issuer, Composer, new ScopeResolver(Db), Grants, Time);
+        Tokens = new TokenResponseFactory(Issuer, Composer, new ScopeResolver(Db), Grants, Db, Time);
+
+        // Token issuance re-reads the account, so the grants' subject has to exist and be active.
+        Db.Users.Add(Builders.AUser().WithId(UserId).WithUsername(UserId).Build());
+        Db.SaveChanges();
 
         Issuer.IssueAccessTokenAsync(Arg.Any<TokenDescriptor>(), Arg.Any<CancellationToken>())
             .Returns(call => "access-for-" + call.Arg<TokenDescriptor>().Subject);
@@ -57,6 +64,17 @@ public sealed class GrantsHarness : IDisposable
         return resource;
     }
 
+    /// <summary>Moves the grants' subject out of <see cref="UserStatus.Active"/>, or removes the row entirely.</summary>
+    public void SetUserStatus(UserStatus? status)
+    {
+        var user = Db.Users.Single(u => u.Id == UserId);
+        if (status is null)
+            Db.Users.Remove(user);
+        else
+            user.Status = status.Value;
+        Db.SaveChanges();
+    }
+
     /// <summary>A freshly issued authorization code for <paramref name="client"/> with the RFC 7636 challenge.</summary>
     public (Grant Grant, string Code) AddCode(Client client, string scope = "openid profile offline_access api.read", Action<Grant>? configure = null)
     {
@@ -65,7 +83,7 @@ public sealed class GrantsHarness : IDisposable
         {
             Kind = GrantKind.Code,
             ClientId = client.Id,
-            UserId = "alice",
+            UserId = UserId,
             HandleHash = code.Sha256Hex(),
             Scope = scope,
             Nonce = "n-1",
@@ -91,7 +109,7 @@ public sealed class GrantsHarness : IDisposable
         {
             Kind = GrantKind.Refresh,
             ClientId = client.Id,
-            UserId = "alice",
+            UserId = UserId,
             HandleHash = token.Sha256Hex(),
             Scope = scope,
             SessionId = "sid-1",

@@ -1,8 +1,12 @@
+using System.Security.Claims;
 using AuthHoc.Abstractions;
+using AuthHoc.Data;
+using AuthHoc.Domain;
 using AuthHoc.Oidc;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace AuthHoc.Authentication;
@@ -36,6 +40,28 @@ public sealed class SessionCookieConfigurator(AuthenticationOptions authenticati
 
         options.Events.OnRedirectToLogin = ctx => StatusOrRedirect(ctx, StatusCodes.Status401Unauthorized);
         options.Events.OnRedirectToAccessDenied = ctx => StatusOrRedirect(ctx, StatusCodes.Status403Forbidden);
+        options.Events.OnValidatePrincipal = RejectUnusableAccounts;
+    }
+
+    /// <summary>
+    /// Re-reads the account on every request carrying a session: disabling or deleting a user has to take effect
+    /// immediately, not when their sliding cookie eventually lapses. PendingReview keeps its session — certificate
+    /// sign-in mints one deliberately so the UI can show the waiting page — but carries no capability of its own.
+    /// </summary>
+    private static async Task RejectUnusableAccounts(CookieValidatePrincipalContext ctx)
+    {
+        var subject = ctx.Principal?.FindFirstValue(Constants.ClaimTypes.Subject);
+        if (string.IsNullOrEmpty(subject))
+            return;
+
+        var db = ctx.HttpContext.RequestServices.GetRequiredService<AuthHocDbContext>();
+        var status = await db.FindStatusAsync(subject, ctx.HttpContext.RequestAborted);
+
+        if (status is null || status == UserStatus.Disabled)
+        {
+            ctx.RejectPrincipal();
+            await ctx.HttpContext.SignOutAsync(AuthHocSchemes.Cookie);
+        }
     }
 
     private static Task StatusOrRedirect(RedirectContext<CookieAuthenticationOptions> ctx, int apiStatus)

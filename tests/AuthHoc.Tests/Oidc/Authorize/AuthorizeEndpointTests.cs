@@ -109,13 +109,15 @@ public class AuthorizeEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Disabled_user_session_is_sent_back_to_login()
+    public async Task Disabled_user_session_is_sent_back_to_login_with_the_request_preserved()
     {
         await SeedClientAsync(skipConsent: true, userStatus: UserStatus.Disabled);
 
         var response = await _http.SendAsync(Get(AuthorizeUrl(), _time.GetUtcNow()));
 
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         response.Headers.Location!.OriginalString.Should().StartWith("/Login?returnUrl=");
+        Query(response)["returnUrl"].Should().StartWith("/oidc/authorize?client_id=" + _clientId);
     }
 
     [Fact]
