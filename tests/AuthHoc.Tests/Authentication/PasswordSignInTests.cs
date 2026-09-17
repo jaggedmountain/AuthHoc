@@ -18,7 +18,7 @@ public class PasswordSignInTests
         return user;
     }
 
-    private static async Task<(PasswordSignIn SignIn, Data.AuthHocDbContext Db)> Setup(params User[] users)
+    private static async Task<(PasswordSignIn SignIn, AuthHoc.Data.AuthHocDbContext Db)> Setup(params User[] users)
     {
         var db = DbContextFactory.Create();
         db.Users.AddRange(users);

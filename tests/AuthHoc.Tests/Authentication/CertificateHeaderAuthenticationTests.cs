@@ -43,7 +43,6 @@ public class CertificateHeaderAuthenticationTests : IDisposable
             ConfigureServices = services =>
             {
                 services.AddAuthHocCertificateAuthentication(certificate);
-                services.Configure<RazorPagesOptions>(o => o.Conventions.AuthorizePage("/Index"));
             },
         };
         _factories.Add(factory);
@@ -52,7 +51,8 @@ public class CertificateHeaderAuthenticationTests : IDisposable
 
     private static Task<HttpResponseMessage> Get(HttpClient client, params (string Name, string Value)[] headers)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        // /Account is [Authorize]: 200 when the certificate (or the cookie it minted) signs the request in, 302 → /Login otherwise.
+        var request = new HttpRequestMessage(HttpMethod.Get, "/Account");
         foreach (var (name, value) in headers)
             request.Headers.TryAddWithoutValidation(name, value);
         return client.SendAsync(request);
