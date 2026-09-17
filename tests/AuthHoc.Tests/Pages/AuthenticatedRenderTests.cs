@@ -1,0 +1,227 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+using AuthHoc.Data;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using SignInResult = AuthHoc.Abstractions.SignInResult;
+
+namespace AuthHoc.Tests.Pages;
+
+/// <summary>
+/// Signs in through the real pipeline (GET /Login for the antiforgery token, POST credentials, receive the session cookie)
+/// with the password verifier substituted, then renders every [Authorize] page. Exercises cookie auth, antiforgery,
+/// and the Razor views end to end - still no browser.
+/// </summary>
+public class AuthenticatedRenderTests : IAsyncLifetime
+{
+    private static readonly Regex TokenPattern = new("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"", RegexOptions.Compiled);
+
+    // Unique ids per test instance: the Phase-0 data stub shares one InMemory store across factories.
+    private readonly string _userId = Guid.NewGuid().ToString("n");
+    private readonly string _clientId = "spa-" + Guid.NewGuid().ToString("n")[..8];
+    private readonly User _alice;
+    private readonly IPasswordSignIn _signIn = Substitute.For<IPasswordSignIn>();
+    private readonly ISessionPrincipalFactory _principals = Substitute.For<ISessionPrincipalFactory>();
+    private readonly ITotpService _totp = Substitute.For<ITotpService>();
+    private readonly IConsentStore _consent = Substitute.For<IConsentStore>();
+    private readonly IClaimsComposer _composer = Substitute.For<IClaimsComposer>();
+    private AppFactory _factory = null!;
+    private HttpClient _client = null!;
+
+    public AuthenticatedRenderTests()
+    {
+        _alice = Builders.AUser().WithId(_userId).WithUsername("alice").WithRoles("admin").Build();
+    }
+
+    public async Task InitializeAsync()
+    {
+        _signIn.VerifyAsync("alice", "correct horse", Arg.Any<CancellationToken>()).Returns(new SignInResult(_alice, SignInStatus.Ok));
+        _principals.Create(Arg.Any<User>(), Arg.Any<IEnumerable<string>>(), Arg.Any<DateTimeOffset>(), Arg.Any<string>())
+            .Returns(call => Principal(call.Arg<User>(), call.Arg<IEnumerable<string>>(), call.Arg<DateTimeOffset>(), call.Arg<string>()));
+        _totp.BeginEnrollment(Arg.Any<User>(), "AuthHoc").Returns(new TotpEnrollment("JBSWY3DPEHPK3PXP", "otpauth://totp/x", "<svg data-qr=\"1\"></svg>"));
+        _composer.ComposeAsync(_userId, _clientId, Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>()).Returns([new Claim("role", "editor")]);
+
+        _factory = new AppFactory
+        {
+            ConfigureServices = s =>
+            {
+                s.AddSingleton(_signIn);
+                s.AddSingleton(_principals);
+                s.AddSingleton(_totp);
+                s.AddSingleton(_consent);
+                s.AddSingleton(_composer);
+            },
+        };
+        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
+            db.Users.Add(_alice);
+            db.Clients.Add(Builders.AClient().WithId(_clientId).Build());
+            db.Resources.Add(Builders.AResource().WithId("api-" + _clientId).WithoutScopes().WithScope("api.read", "role", "Read your things").Build());
+            db.UserClaims.Add(new UserClaim { UserId = _userId, ClientId = Constants.AuthHocClientId, Type = "email", Value = "alice@example.test" });
+            await db.SaveChangesAsync();
+        }
+
+        await SignInAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+        return Task.CompletedTask;
+    }
+
+    private static ClaimsPrincipal Principal(User user, IEnumerable<string> amr, DateTimeOffset authTime, string sid)
+    {
+        var claims = new List<Claim>
+        {
+            new(Constants.ClaimTypes.Subject, user.Id),
+            new(Constants.ClaimTypes.Name, user.Username),
+            new(Constants.ClaimTypes.AuthTime, authTime.ToUnixTimeSeconds().ToString()),
+            new(Constants.ClaimTypes.SessionId, sid),
+        };
+        claims.AddRange(amr.Select(a => new Claim(Constants.ClaimTypes.Amr, a)));
+        claims.AddRange(user.Roles.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim(Constants.ClaimTypes.Role, r)));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, AuthHocSchemes.Cookie, Constants.ClaimTypes.Name, Constants.ClaimTypes.Role));
+    }
+
+    private async Task<string> AntiforgeryTokenAsync(string path)
+    {
+        var html = await _client.GetStringAsync(path);
+        return TokenPattern.Match(html).Groups[1].Value;
+    }
+
+    private async Task SignInAsync()
+    {
+        var token = await AntiforgeryTokenAsync("/Login");
+        var response = await _client.PostAsync("/Login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Username"] = "alice",
+            ["Password"] = "correct horse",
+            ["ReturnUrl"] = "/Account",
+        }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.ToString().Should().Be("/Account");
+    }
+
+    [Fact]
+    public async Task Landing_redirects_signed_in_users_to_account()
+    {
+        var response = await _client.GetAsync("/");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.ToString().Should().Be("/Account");
+    }
+
+    [Fact]
+    public async Task Account_shows_profile_roles_and_amr()
+    {
+        var response = await _client.GetAsync("/Account");
+        var html = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        html.Should().Contain("alice").And.Contain(">admin<").And.Contain("Password").And.Contain("/Account/Totp").And.Contain("/Account/Claims");
+    }
+
+    [Fact]
+    public async Task Totp_page_shows_qr_and_manual_key()
+    {
+        var response = await _client.GetAsync("/Account/Totp");
+        var html = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        html.Should().Contain("<svg data-qr=\"1\"></svg>").And.Contain("JBSWY3DPEHPK3PXP").And.Contain("handler=Confirm");
+    }
+
+    [Fact]
+    public async Task Claims_page_lists_own_claims_clients_and_composed_view()
+    {
+        var response = await _client.GetAsync($"/Account/Claims?client_id={_clientId}");
+        var html = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        html.Should().Contain("alice@example.test").And.Contain($"<option value=\"{_clientId}\" selected").And.Contain("editor").And.Contain("handler=Add");
+    }
+
+    [Fact]
+    public async Task Claims_add_and_remove_round_trip_through_the_forms()
+    {
+        var token = await AntiforgeryTokenAsync("/Account/Claims");
+        var add = await _client.PostAsync("/Account/Claims?handler=Add", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["NewType"] = "nickname",
+            ["NewValue"] = "al",
+        }));
+        add.StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        var html = await _client.GetStringAsync("/Account/Claims");
+        html.Should().Contain("nickname").And.Contain(">al<");
+        // The Remove form for the nickname row is the first one after that row's type label (rows are sorted by type).
+        var nicknameRow = html[html.IndexOf("title=\"nickname\"", StringComparison.Ordinal)..];
+        var removeAction = Regex.Match(nicknameRow, "action=\"[^\"]*handler=Remove[^\"]*\"").Value;
+        removeAction.Should().NotBeEmpty();
+        var id = Regex.Match(removeAction, "id=([0-9a-f]{32})").Groups[1].Value;
+        id.Should().NotBeEmpty();
+
+        var remove = await _client.PostAsync($"/Account/Claims?handler=Remove&id={id}", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+        }));
+        remove.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await _client.GetStringAsync("/Account/Claims")).Should().NotContain("nickname");
+    }
+
+    [Fact]
+    public async Task Consent_renders_client_and_scopes_and_allow_grants()
+    {
+        var path = $"/Consent?client_id={_clientId}&scope=openid%20api.read&returnUrl=%2Foidc%2Fauthorize%3Fclient_id%3Dspa";
+        var response = await _client.GetAsync(path);
+        var html = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        html.Should().Contain("Client One").And.Contain("Read your things").And.Contain("handler=Allow").And.Contain("handler=Deny");
+
+        var token = TokenPattern.Match(html).Groups[1].Value;
+        var allow = await _client.PostAsync("/Consent?handler=Allow", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["ReturnUrl"] = "/oidc/authorize?client_id=spa",
+            ["client_id"] = _clientId,
+            ["Scope"] = "openid api.read",
+        }));
+
+        allow.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        allow.Headers.Location!.ToString().Should().Be("/oidc/authorize?client_id=spa");
+        await _consent.Received(1).GrantConsentAsync(_userId, _clientId, "openid api.read", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Post_without_antiforgery_token_is_rejected()
+    {
+        var response = await _client.PostAsync("/Logout", new FormUrlEncodedContent([]));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Logout_confirms_then_ends_the_session()
+    {
+        var token = await AntiforgeryTokenAsync("/Logout");
+        var response = await _client.PostAsync("/Logout", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+        }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.ToString().Should().Be("/");
+        (await _client.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+}

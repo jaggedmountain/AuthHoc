@@ -1,0 +1,45 @@
+using AuthHoc.Data;
+using AuthHoc.Pages.Shared;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace AuthHoc.Pages.Account;
+
+/// <summary>Profile summary read from the session cookie, plus TOTP status from the store.</summary>
+[Authorize]
+public class AccountModel(AuthHocDbContext db) : PageModel
+{
+    public string Username { get; private set; } = string.Empty;
+    public IReadOnlyList<string> Roles { get; private set; } = [];
+    public IReadOnlyList<string> Amr { get; private set; } = [];
+    public DateTimeOffset? AuthTime { get; private set; }
+    public bool TotpEnabled { get; private set; }
+
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        Username = User.Username() ?? string.Empty;
+        Roles = User.Roles();
+        Amr = User.Amr();
+        AuthTime = User.AuthTime();
+
+        var userId = User.UserId();
+        if (userId is not null)
+        {
+            TotpEnabled = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.TotpEnabled)
+                .SingleOrDefaultAsync(ct);
+        }
+    }
+
+    /// <summary>Readable label for an <c>amr</c> value.</summary>
+    public static string DescribeAmr(string amr) => amr switch
+    {
+        Domain.Constants.Amr.Password => "Password",
+        Domain.Constants.Amr.Otp => "Authenticator code",
+        Domain.Constants.Amr.X509 => "Certificate",
+        Domain.Constants.Amr.Pending => "Pending review",
+        _ => amr,
+    };
+}

@@ -1,0 +1,29 @@
+@page
+@model LogoutModel
+@{
+    ViewData["Title"] = "Sign out";
+}
+<partial name="_Logo" />
+
+@if (Model.SignedIn)
+{
+    <h1 class="mt-8 text-xl font-semibold">Sign out?</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">
+        This ends your AuthHoc session for <span class="font-medium text-neutral-900 dark:text-neutral-100">@User.Identity!.Name</span>.
+        Applications you signed in to may keep their own sessions.
+    </p>
+
+    <form method="post" class="mt-8 grid grid-cols-2 gap-3">
+        <a href="/Account" class="btn-secondary">Cancel</a>
+        <button type="submit" class="btn-primary">Sign out</button>
+    </form>
+}
+else
+{
+    <h1 class="mt-8 text-xl font-semibold">You're signed out</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">There is no active AuthHoc session in this browser.</p>
+
+    <div class="mt-8">
+        <a href="/Login" class="btn-primary w-full">Sign in</a>
+    </div>
+}

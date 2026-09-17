@@ -1,14 +1,43 @@
+@{
+    var width = ViewData["Width"] as string ?? "max-w-md";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>@(ViewData["Title"] is string t ? $"{t} · AuthHoc" : "AuthHoc")</title>
+    <link rel="icon" href="~/img/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
 </head>
-<body class="min-h-screen bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
-    <main class="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
-        @RenderBody()
-    </main>
+<body class="min-h-screen bg-neutral-100 text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100">
+    <div class="flex min-h-screen flex-col">
+        <header class="px-6 py-5">
+            <nav class="mx-auto flex w-full max-w-3xl items-center justify-between" aria-label="Primary">
+                <a href="/" class="wordmark text-lg text-neutral-800 hover:text-imperial-700 dark:text-neutral-200 dark:hover:text-imperial-300">Auth Hoc</a>
+                @if (signedIn)
+                {
+                    <div class="flex items-center gap-1 text-sm">
+                        <a href="/Account" class="btn-quiet px-3 py-1.5">@User.Identity!.Name</a>
+                        <a href="/Logout" class="btn-quiet px-3 py-1.5">Sign out</a>
+                    </div>
+                }
+            </nav>
+        </header>
+
+        <main class="flex flex-1 flex-col items-center px-6 pb-16 pt-6">
+            <div class="w-full @width">
+                <div class="card">
+                    @RenderBody()
+                </div>
+            </div>
+        </main>
+
+        <footer class="px-6 py-6 text-center text-xs text-neutral-500 dark:text-neutral-500">
+            AuthHoc · authentication for ad-hoc deployments
+        </footer>
+    </div>
 </body>
 </html>

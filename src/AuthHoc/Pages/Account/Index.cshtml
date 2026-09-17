@@ -1,0 +1,79 @@
+@page
+@model AccountModel
+@{
+    ViewData["Title"] = "Account";
+}
+<div class="flex items-center gap-4">
+    <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-imperial-600 font-display text-xl font-semibold text-white dark:bg-imperial-500" aria-hidden="true">
+        @(Model.Username.Length > 0 ? Model.Username[..1].ToUpperInvariant() : "?")
+    </span>
+    <div class="min-w-0">
+        <h1 class="truncate text-xl font-semibold">@Model.Username</h1>
+        <p class="text-sm text-neutral-500">Your AuthHoc account</p>
+    </div>
+</div>
+
+<dl class="mt-8 space-y-5">
+    <div>
+        <dt class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Signed in with</dt>
+        <dd class="mt-2 flex flex-wrap gap-2">
+            @foreach (var amr in Model.Amr)
+            {
+                <span class="badge-accent" title="@amr">@AccountModel.DescribeAmr(amr)</span>
+            }
+            @if (Model.Amr.Count == 0)
+            {
+                <span class="text-sm text-neutral-500">Unknown</span>
+            }
+        </dd>
+    </div>
+
+    <div>
+        <dt class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Roles</dt>
+        <dd class="mt-2 flex flex-wrap gap-2">
+            @foreach (var role in Model.Roles)
+            {
+                <span class="badge-neutral">@role</span>
+            }
+            @if (Model.Roles.Count == 0)
+            {
+                <span class="text-sm text-neutral-500">None</span>
+            }
+        </dd>
+    </div>
+
+    <div>
+        <dt class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Authenticated at</dt>
+        <dd class="mt-1 text-sm text-neutral-800 dark:text-neutral-200">
+            @if (Model.AuthTime is { } at)
+            {
+                <time datetime="@at.ToString("o")">@at.ToString("yyyy-MM-dd HH:mm:ss") UTC</time>
+            }
+            else
+            {
+                <span class="text-neutral-500">Unknown</span>
+            }
+        </dd>
+    </div>
+</dl>
+
+<nav class="mt-8 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" aria-label="Account settings">
+    <a href="/Account/Totp" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+        <span>
+            <span class="font-medium">Two-factor authentication</span>
+            <span class="block text-xs text-neutral-500">Authenticator app (TOTP)</span>
+        </span>
+        <span class="@(Model.TotpEnabled ? "badge-accent" : "badge-neutral")">@(Model.TotpEnabled ? "On" : "Off")</span>
+    </a>
+    <a href="/Account/Claims" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+        <span>
+            <span class="font-medium">Claims</span>
+            <span class="block text-xs text-neutral-500">Attributes you share with applications</span>
+        </span>
+        <svg class="size-4 text-neutral-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a1 1 0 0 1 0-1.4L10.6 10 7.2 6.6a1 1 0 1 1 1.4-1.4l4.1 4.1a1 1 0 0 1 0 1.4l-4.1 4.1a1 1 0 0 1-1.4 0Z" clip-rule="evenodd"/></svg>
+    </a>
+</nav>
+
+<div class="mt-6 text-center">
+    <a href="/Logout" class="link text-sm">Sign out</a>
+</div>
