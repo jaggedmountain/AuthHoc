@@ -47,12 +47,9 @@ public sealed class RefreshTokenGrantHandler(GrantStore grants, TokenResponseFac
             scope = ScopeTokens.Join(request.Scope.Tokens());
         }
 
-        grant.ConsumedAt = now;
-        await grants.SaveAsync(ct);
-
         return await tokens.CreateAsync(
             new TokenIssuance(client, issuer, scope, grant.UserId, Nonce: null, grant.AuthTime, grant.SessionId,
-                ChainId: chainId, ChainStartedAt: grant.ChainStartedAt ?? grant.CreatedAt),
+                ChainId: chainId, ChainStartedAt: grant.ChainStartedAt ?? grant.CreatedAt, Consuming: grant),
             ct);
     }
 }

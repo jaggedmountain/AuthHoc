@@ -8,6 +8,10 @@ namespace AuthHoc.Oidc.Grants;
 /// </summary>
 /// <param name="ChainId">Refresh chain to continue; null starts a new chain when a refresh token is issued.</param>
 /// <param name="ChainStartedAt">When the chain began; null means now.</param>
+/// <param name="Consuming">
+/// The single-use grant being redeemed. The factory marks it consumed only once issuance has succeeded, so a refusal
+/// leaves it redeemable — handlers must not mark it themselves.
+/// </param>
 public sealed record TokenIssuance(
     Client Client,
     string Issuer,
@@ -17,4 +21,5 @@ public sealed record TokenIssuance(
     DateTimeOffset? AuthTime = null,
     string? SessionId = null,
     string? ChainId = null,
-    DateTimeOffset? ChainStartedAt = null);
+    DateTimeOffset? ChainStartedAt = null,
+    Grant? Consuming = null);

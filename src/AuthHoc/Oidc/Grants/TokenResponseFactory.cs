@@ -59,13 +59,20 @@ public sealed class TokenResponseFactory(
         var refreshToken = issuance.UserId is not null &&
                            issuance.Scope.HasToken(Constants.Scopes.OfflineAccess) &&
                            client.AllowedGrants.HasToken(Constants.GrantTypes.RefreshToken)
-            ? await IssueRefreshTokenAsync(issuance, now, ct)
+            ? IssueRefreshToken(issuance, now)
             : null;
+
+        // Everything above is validation and in-memory construction, so the single-use grant is burned only now,
+        // in the same save as the successor. A refusal anywhere earlier leaves the presented code or token redeemable.
+        if (issuance.Consuming is { } consumed)
+            consumed.ConsumedAt = now;
+
+        await grants.SaveAsync(ct);
 
         return new TokenResponse(accessToken, "Bearer", (int)accessLifetime.TotalSeconds, issuance.Scope, idToken, refreshToken);
     }
 
-    private async Task<string?> IssueRefreshTokenAsync(TokenIssuance issuance, DateTimeOffset now, CancellationToken ct)
+    private string? IssueRefreshToken(TokenIssuance issuance, DateTimeOffset now)
     {
         var chainStartedAt = issuance.ChainStartedAt ?? now;
         var expiresAt = RefreshTokenExpiry.Compute(now, chainStartedAt, issuance.Client.Durations);
@@ -88,7 +95,7 @@ public sealed class TokenResponseFactory(
         };
         grant.ChainId = issuance.ChainId ?? grant.Id;
 
-        await grants.AddAsync(grant, ct);
+        grants.Add(grant);
         return handle;
     }
 }

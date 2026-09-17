@@ -20,6 +20,9 @@ public sealed class GrantStore(AuthHocDbContext db)
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Stages a grant without saving, so a caller can persist it together with other changes.</summary>
+    public void Add(Grant grant) => db.Grants.Add(grant);
+
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
     /// <summary>Revokes every live refresh grant in a rotation chain. Returns how many were revoked.</summary>

@@ -43,6 +43,24 @@ public class RefreshTokenGrantHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refusal_leaves_the_refresh_token_usable_once_the_account_is_active_again()
+    {
+        // Refusing to issue must not burn the token: otherwise one attempt during a suspension would
+        // consume it, and the retry afterwards would look like reuse and revoke the whole chain.
+        var (_, token) = _h.AddRefresh(_client);
+        _h.SetUserStatus(UserStatus.Disabled);
+        await FailsWith(token, "invalid_grant");
+
+        _h.SetUserStatus(UserStatus.Active);
+
+        var response = await Refresh(token);
+
+        response.AccessToken.Should().NotBeNullOrEmpty();
+        response.RefreshToken.Should().NotBeNullOrEmpty().And.NotBe(token);
+        _h.RefreshGrantFor(token).ConsumedAt.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Rotation_consumes_the_old_token_and_continues_the_chain()
     {
         var (original, token) = _h.AddRefresh(_client);

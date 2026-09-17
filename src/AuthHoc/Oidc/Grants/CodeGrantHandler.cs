@@ -46,12 +46,9 @@ public sealed class CodeGrantHandler(GrantStore grants, TokenResponseFactory tok
             throw TokenError.InvalidGrant("PKCE is required for this client");
         }
 
-        grant.ConsumedAt = now;
-        await grants.SaveAsync(ct);
-
         return await tokens.CreateAsync(
             new TokenIssuance(client, issuer, grant.Scope, grant.UserId, grant.Nonce, grant.AuthTime, grant.SessionId,
-                ChainId: grant.Id, ChainStartedAt: now),
+                ChainId: grant.Id, ChainStartedAt: now, Consuming: grant),
             ct);
     }
 }
