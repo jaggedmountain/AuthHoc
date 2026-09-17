@@ -1,9 +1,9 @@
 using AuthHoc.Domain;
 
-namespace AuthHoc.Pages.Account;
+namespace AuthHoc.Claims;
 
 /// <summary>
-/// Claim types a user may not self-assert through the UI: identity, session, token-envelope, and authorization claims
+/// Claim types a user may not self-assert: identity, session, token-envelope, and authorization claims
 /// that the server itself is authoritative for.
 /// </summary>
 public static class ReservedClaimTypes

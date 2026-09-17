@@ -36,7 +36,7 @@ public static class MeClaimsEndpoints
     private static async Task<IResult> Replace(
         ClaimsPrincipal principal, IReadOnlyList<ClaimDto>? body, ClaimsStore store, CancellationToken ct)
     {
-        if (ClaimDto.Validate(body) is { } errors)
+        if (ValidateSelfAsserted(body) is { } errors)
             return Results.ValidationProblem(errors);
 
         var (user, failure) = await Current(principal, store, ct);
@@ -50,7 +50,7 @@ public static class MeClaimsEndpoints
     private static async Task<IResult> Add(
         ClaimsPrincipal principal, IReadOnlyList<ClaimDto>? body, ClaimsStore store, CancellationToken ct)
     {
-        if (ClaimDto.Validate(body) is { } errors)
+        if (ValidateSelfAsserted(body) is { } errors)
             return Results.ValidationProblem(errors);
 
         var (user, failure) = await Current(principal, store, ct);
@@ -85,6 +85,30 @@ public static class MeClaimsEndpoints
 
         var composed = await composer.ComposeAsync(user.Id, client_id, [], ct);
         return Results.Ok<IReadOnlyList<ClaimDto>>(composed.Select(c => new ClaimDto(c.Type, c.Value)).ToList());
+    }
+
+    /// <summary>
+    /// Shape validation plus the self-assertion rule. These claims are written by the user about themselves and are
+    /// released to relying clients, so the types the server is authoritative for (identity, session, token envelope,
+    /// authorization) are refused here — not just hidden in the UI.
+    /// </summary>
+    private static Dictionary<string, string[]>? ValidateSelfAsserted(IReadOnlyList<ClaimDto>? body)
+    {
+        if (ClaimDto.Validate(body) is { } errors)
+            return errors;
+
+        var reserved = body!
+            .Select(c => c.Type.Trim())
+            .Where(ReservedClaimTypes.IsReserved)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return reserved.Length == 0
+            ? null
+            : new Dictionary<string, string[]>
+            {
+                ["type"] = [$"These claim types are maintained by the server and cannot be self-asserted: {string.Join(", ", reserved)}."],
+            };
     }
 
     /// <summary>The <c>sub</c> user, or the failure to return: 401 without a <c>sub</c>, 404 when the user no longer exists.</summary>

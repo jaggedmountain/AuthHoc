@@ -118,15 +118,15 @@ public class MeClaimsEndpointsTests : IClassFixture<ClaimsApiFixture>
     [Fact]
     public async Task Patch_adds_to_own_set_ignoring_duplicates()
     {
-        var user = await _fx.SeedUserAsync(claims: [(Constants.AuthHocClientId, "role", "a")]);
+        var user = await _fx.SeedUserAsync(claims: [(Constants.AuthHocClientId, "team", "a")]);
 
-        var response = await _fx.AsUser(user.Id).PatchAsJsonAsync(Route, new[] { new ClaimDto("role", "a"), new ClaimDto("role", "b") });
+        var response = await _fx.AsUser(user.Id).PatchAsJsonAsync(Route, new[] { new ClaimDto("team", "a"), new ClaimDto("team", "b") });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await _fx.StoredClaimsAsync(user.Id)).Should().BeEquivalentTo(
         [
-            (Constants.AuthHocClientId, "role", "a"),
-            (Constants.AuthHocClientId, "role", "b"),
+            (Constants.AuthHocClientId, "team", "a"),
+            (Constants.AuthHocClientId, "team", "b"),
         ]);
     }
 
@@ -163,6 +163,38 @@ public class MeClaimsEndpointsTests : IClassFixture<ClaimsApiFixture>
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+    }
+
+    [Theory]
+    [InlineData("role")]
+    [InlineData("scope")]
+    [InlineData("sub")]
+    [InlineData("Role")]
+    [InlineData(" role ")]
+    public async Task Self_asserting_a_reserved_claim_type_is_400(string type)
+    {
+        // These claims are released to relying clients, so the server stays authoritative for identity,
+        // session, token-envelope and authorization types no matter which door the write comes through.
+        var user = await _fx.SeedUserAsync();
+
+        var put = await _fx.AsUser(user.Id).PutAsJsonAsync(Route, new[] { new ClaimDto(type, "admin") });
+        var patch = await _fx.AsUser(user.Id).PatchAsJsonAsync(Route, new[] { new ClaimDto(type, "admin") });
+
+        put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        patch.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await _fx.AsUser(user.Id).GetFromJsonAsync<List<ClaimDto>>(Route))!.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_client_may_still_set_claim_types_the_user_may_not_assert()
+    {
+        // The restriction is on self-assertion; a client asserting a role about a user is the point of the Claims API.
+        var user = await _fx.SeedUserAsync();
+
+        var response = await _fx.AsClient("spa").PutAsJsonAsync(
+            $"/api/clients/spa/users/{user.Id}/claims", new[] { new ClaimDto("role", "editor") });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

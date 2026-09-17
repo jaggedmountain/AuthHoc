@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using AuthHoc.Abstractions;
+using AuthHoc.Claims;
 using AuthHoc.Data;
 using AuthHoc.Domain;
 using AuthHoc.Pages.Shared;
