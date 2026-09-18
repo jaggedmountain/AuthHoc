@@ -55,6 +55,21 @@
   //////////////////////
   // OIDC / OAuth 2
   //////////////////////
+  // The one secret a deployment has to carry. 32 bytes of base64: openssl rand -base64 32
+  // It wraps TOTP secrets, OIDC signing keys and the Data Protection key ring, all of which live in the
+  // database - so the database alone is inert without this. Required unless the database is in-memory.
+  "DataAtRest": {
+    "EncryptionKey": null,
+
+    // Keys this deployment used before. On startup anything still under one of them is re-wrapped with
+    // EncryptionKey; once a run reports nothing migrated, the old key can be dropped. See deploy/README.md §6.
+    "PreviousEncryptionKeys": [],
+
+    // Keep the Data Protection ring on disk rather than in the database. The database is the default
+    // because it needs no shared volume and works across replicas as-is.
+    "KeysOnFileSystem": false
+  },
+
   "Oidc": {
     // Route prefix for authorize, token, userinfo and endsession.
     // /.well-known/openid-configuration and /.well-known/jwks are always at the root (after PathBase).

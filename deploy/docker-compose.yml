@@ -20,11 +20,8 @@ services:
       # Any configuration key can be overridden here with `__` separators, e.g.
       # Oidc__Issuer: https://auth.example.test
       # Authentication__Certificate__Mode: Header
-    volumes:
-      # Data-protection keys wrap the signing keys and TOTP secrets stored in the database.
-      # Without this volume a replaced container can no longer decrypt them.
-      - authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys
+      #
+      # This stack uses the in-memory database, which discards everything on restart, so it runs without a
+      # data-at-rest key. Against a real database one is required - see deploy/README.md section 6:
+      #   DataAtRest__EncryptionKey: "${AUTHHOC_DATA_KEY:?generate one with openssl rand -base64 32}"
     restart: unless-stopped
-
-volumes:
-  authhoc-dpkeys:

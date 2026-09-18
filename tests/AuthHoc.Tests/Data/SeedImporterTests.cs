@@ -1,3 +1,4 @@
+using AuthHoc.Security;
 using AuthHoc.Data;
 using AuthHoc.Data.Seeding;
 using AuthHoc.Oidc.Extensions;
@@ -13,7 +14,7 @@ public class SeedImporterTests
 {
     private readonly string _dbName = Guid.NewGuid().ToString("n");
     private readonly PasswordHasher<User> _hasher = new();
-    private readonly EphemeralDataProtectionProvider _dataProtection = new();
+    private readonly DataAtRestEncryptor _dataProtection = TestKeys.Encryptor();
     private readonly FakeTimeProvider _time = FakeTime.At();
 
     private AuthHocDbContext Db() => DbContextFactory.Create(_dbName);
@@ -97,7 +98,7 @@ public class SeedImporterTests
         _hasher.VerifyHashedPassword(alice, alice.PasswordHash!, "alice-pw-123456").Should().Be(PasswordVerificationResult.Success);
         alice.TotpEnabled.Should().BeTrue();
         alice.TotpSecretProtected.Should().NotBe("JBSWY3DPEHPK3PXP");
-        _dataProtection.CreateProtector(SeedImporter.TotpProtectorPurpose).Unprotect(alice.TotpSecretProtected!).Should().Be("JBSWY3DPEHPK3PXP");
+        _dataProtection.UnprotectString(alice.TotpSecretProtected!, SeedImporter.TotpProtectorPurpose).Should().Be("JBSWY3DPEHPK3PXP");
 
         var admin = users.Single(u => u.Username == "admin");
         admin.Id.Should().HaveLength(32);

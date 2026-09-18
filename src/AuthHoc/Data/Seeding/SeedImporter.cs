@@ -1,4 +1,6 @@
+using AuthHoc.Authentication;
 using AuthHoc.Domain;
+using AuthHoc.Security;
 using AuthHoc.Oidc.Extensions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -24,14 +26,12 @@ namespace AuthHoc.Data.Seeding;
 public sealed class SeedImporter(
     AuthHocDbContext db,
     IPasswordHasher<User> passwordHasher,
-    IDataProtectionProvider dataProtection,
+    DataAtRestEncryptor encryptor,
     TimeProvider time,
     ILogger<SeedImporter> logger)
 {
-    /// <summary>Same purpose string the Authentication slice uses for <see cref="User.TotpSecretProtected"/>.</summary>
-    public const string TotpProtectorPurpose = "AuthHoc.Totp";
-
-    private readonly IDataProtector _totpProtector = dataProtection.CreateProtector(TotpProtectorPurpose);
+    /// <summary>Same purpose the Authentication slice uses for <see cref="User.TotpSecretProtected"/>.</summary>
+    public const string TotpProtectorPurpose = TotpSecretProtector.Purpose;
 
     public async Task<SeedImportResult> ImportAsync(SeedModel seed, CancellationToken cancellationToken)
     {
@@ -126,20 +126,15 @@ public sealed class SeedImporter(
         }
 
         if (user.TotpSecretProtected is null || !SameProtectedSecret(user.TotpSecretProtected, secret))
-            user.TotpSecretProtected = _totpProtector.Protect(secret);
+            user.TotpSecretProtected = encryptor.Protect(secret, TotpProtectorPurpose);
         user.TotpEnabled = true;
     }
 
     private bool SameProtectedSecret(string protectedValue, string plaintext)
     {
-        try
-        {
-            return _totpProtector.Unprotect(protectedValue) == plaintext;
-        }
-        catch (System.Security.Cryptography.CryptographicException)
-        {
-            return false;
-        }
+        // A value written under a key we no longer hold simply does not match, so it gets re-wrapped.
+        return encryptor.TryUnprotectString(protectedValue, TotpProtectorPurpose, out var current)
+               && current == plaintext;
     }
 
     private async Task<User?> FindUserAsync(string? id, string username, CancellationToken ct)

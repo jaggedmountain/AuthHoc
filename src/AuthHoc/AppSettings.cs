@@ -1,5 +1,6 @@
 using AuthHoc.Authentication;
 using AuthHoc.Oidc;
+using AuthHoc.Security;
 
 namespace AuthHoc;
 
@@ -15,6 +16,7 @@ public sealed class AppSettings
     public AuthenticationOptions Authentication { get; set; } = new();
     public ProxyOptions Proxy { get; set; } = new();
     public AdminOptions Admin { get; set; } = new();
+    public DataAtRestOptions DataAtRest { get; set; } = new();
 }
 
 public sealed class DatabaseOptions

@@ -1,0 +1,39 @@
+using System.Xml.Linq;
+using Microsoft.AspNetCore.DataProtection.XmlEncryption;
+
+namespace AuthHoc.Security;
+
+/// <summary>
+/// Wraps Data Protection's key-ring XML with the data-at-rest key, so the ring can live in the database
+/// without the database becoming self-decrypting.
+/// </summary>
+/// <remarks>
+/// Data Protection keeps rotating itself on its own schedule; this only changes how each key sits at rest.
+/// A ring entry written under a superseded data-at-rest key simply fails to decrypt, and Data Protection
+/// skips it — costing at most a signed-out session, never an unrecoverable secret.
+/// </remarks>
+public sealed class DataAtRestXmlEncryptor(DataAtRestEncryptor encryptor) : IXmlEncryptor
+{
+    public const string Purpose = "AuthHoc.DataProtection.KeyRing";
+    public const string ElementName = "authhocEncryptedKey";
+
+    public EncryptedXmlInfo Encrypt(XElement plaintextElement)
+    {
+        ArgumentNullException.ThrowIfNull(plaintextElement);
+
+        var envelope = encryptor.Protect(plaintextElement.ToString(SaveOptions.DisableFormatting), Purpose);
+        return new EncryptedXmlInfo(new XElement(ElementName, envelope), typeof(DataAtRestXmlDecryptor));
+    }
+}
+
+/// <summary>Counterpart to <see cref="DataAtRestXmlEncryptor"/>; resolved by Data Protection through DI.</summary>
+public sealed class DataAtRestXmlDecryptor(DataAtRestEncryptor encryptor) : IXmlDecryptor
+{
+    public XElement Decrypt(XElement encryptedElement)
+    {
+        ArgumentNullException.ThrowIfNull(encryptedElement);
+
+        var plaintext = encryptor.UnprotectString(encryptedElement.Value.Trim(), DataAtRestXmlEncryptor.Purpose);
+        return XElement.Parse(plaintext, LoadOptions.PreserveWhitespace);
+    }
+}

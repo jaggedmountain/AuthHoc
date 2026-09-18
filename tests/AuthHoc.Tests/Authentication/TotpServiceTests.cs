@@ -1,12 +1,11 @@
 using AuthHoc.Authentication;
 using AuthHoc.Data;
-using Microsoft.AspNetCore.DataProtection;
 
 namespace AuthHoc.Tests.Authentication;
 
 public class TotpServiceTests
 {
-    private static readonly TotpSecretProtector Protector = new(new EphemeralDataProtectionProvider());
+    private static readonly TotpSecretProtector Protector = new(TestKeys.Encryptor());
     private const string Secret = "JBSWY3DPEHPK3PXP";
 
     private static (TotpService Service, AuthHocDbContext Db) Setup(DateTimeOffset? now = null)

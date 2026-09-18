@@ -11,7 +11,7 @@ Contents
 3. [Database connection strings](#3-database-connection-strings)
 4. [Seeding](#4-seeding)
 5. [Signing keys and rotation](#5-signing-keys-and-rotation)
-6. [Data-protection keys (persist these)](#6-data-protection-keys-persist-these)
+6. [The data-at-rest key (the one secret to keep)](#6-the-data-at-rest-key-the-one-secret-to-keep)
 7. [Reverse proxies, forwarded headers, PathBase](#7-reverse-proxies-forwarded-headers-pathbase)
 8. [Certificate modes](#8-certificate-modes)
 9. [Passkeys](#9-passkeys)
@@ -44,7 +44,7 @@ Any other environment uses `appsettings.json` alone: HTTPS required, nothing see
 docker build -f deploy/Dockerfile -t authhoc .        # context = repository root; ~460 MB image
 docker run -d --name authhoc -p 8080:8080 \
   -e ASPNETCORE_ENVIRONMENT=Development \
-  -v authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys \
+  -e DataAtRest__EncryptionKey="$(openssl rand -base64 32)" \
   authhoc
 ```
 
@@ -64,7 +64,7 @@ docker compose -f deploy/docker-compose.yml up --build            # in-memory, s
 docker compose -f deploy/docker-compose.postgres.yml up --build   # + postgres:17 with a healthcheck
 ```
 
-Both files mount a named volume for data-protection keys (section 6). The postgres file is standalone
+Data-protection keys live in the database (section 6), so neither file mounts a volume for them. The postgres file is standalone
 (no `-f docker-compose.yml` needed); AuthHoc waits for `pg_isready` before starting and creates the
 schema on first run. Both set `ASPNETCORE_ENVIRONMENT=Development` so the sample seed loads and plain
 HTTP works — remove that for anything real.
@@ -85,6 +85,9 @@ JSON layout.
 | `Database:ConnectionString` | `memory://authhoc` | `memory://name`, `postgres://…`, `sqlserver://…`, or a native string with `Provider` (section 3) |
 | `Database:Provider` | null | `InMemory` / `PostgreSQL` / `SqlServer` — only when the connection string has no scheme |
 | `Database:InitOnly` | `false` | Create schema + import seed, then exit 0 (init containers, one-off jobs) |
+| `DataAtRest:EncryptionKey` | null | **Required** with a real database. 32 bytes base64; wraps TOTP secrets, signing keys and the Data Protection ring (section 6) |
+| `DataAtRest:PreviousEncryptionKeys` | `[]` | Keys this deployment used before; values under one are re-wrapped at startup |
+| `DataAtRest:KeysOnFileSystem` | `false` | Keep the Data Protection ring on disk instead of in the database |
 | `Seed:File` | null | Seed JSON path, relative to the content root (section 4) |
 | `Seed:Inline` | null | Same shape bound from configuration; merged with `File` |
 | `Oidc:Path` | `/oidc` | Prefix for `authorize`, `token`, `userinfo`, `endsession`. Well-known routes are always at root |
@@ -237,28 +240,66 @@ Seed__Inline__Users__0__Roles=admin
 
 ---
 
-## 6. Data-protection keys (persist these)
+## 6. The data-at-rest key (the one secret to keep)
 
-ASP.NET Core Data Protection wraps the signing keys' private material and users' TOTP secrets before
-they are written to the database. Its own key ring lives on disk in the user profile:
+Almost everything AuthHoc stores is hashed — passwords, client secrets, invitation tokens, authorization
+codes, refresh tokens — and a hash cannot be turned back into what it came from, so a stolen database gives
+nothing away. Two things cannot work that way:
 
-- container (`app` user): `/home/app/.aspnet/DataProtection-Keys`
-- Linux `dotnet run`: `~/.aspnet/DataProtection-Keys`
-- Windows: `%LOCALAPPDATA%\ASP.NET\DataProtection-Keys`
+| | Why it must be reversible | If it is lost |
+|---|---|---|
+| **TOTP secrets** | The server recomputes `HMAC(secret, time)` to check six digits, so it needs the secret itself | **Unrecoverable.** Every user re-enrols |
+| **OIDC signing keys** | The server signs tokens with the private key | Recoverable: a fresh key is minted, tokens in flight fail |
 
-Lose that directory and every stored signing key and TOTP secret becomes unreadable: the server will
-generate a fresh signing key (tokens issued before then fail validation) and TOTP users must
-re-enrol. So in Docker **always** mount a volume there; both compose files do:
+`DataAtRest:EncryptionKey` is what wraps those, plus Data Protection's own key ring. It is the only secret a
+deployment has to carry — everything else is generated and rotated by the app.
 
-```yaml
-volumes:
-  - authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys
+```bash
+openssl rand -base64 32
+DataAtRest__EncryptionKey='the-base64-string'
 ```
 
-The image pre-creates the directory owned by `app`, so a named volume inherits the right ownership.
-A bind mount must be writable by uid 1654 (`chown 1654:1654 ./dpkeys`). Running several replicas
-requires all of them to share this directory (a shared volume) — there is no Redis/blob key store in v1.
-The keys are stored unencrypted at rest (the startup log says so); protect the volume accordingly.
+32 bytes of base64, nothing else accepted. Start without it against a real database and the app refuses to
+start, with that command in the error. An in-memory database is exempt: it discards everything on restart
+anyway, so a throwaway key is generated and a warning logged.
+
+### What this buys you
+
+Data Protection keys go **in the database**, encrypted with your key (AES-256-GCM). So:
+
+- **no volume to mount.** Both compose files used to need one; they no longer do.
+- **replicas just work.** They share the ring through the database, with no shared filesystem.
+- **a database dump stays inert.** The key that opens it is not in the dump.
+
+Data Protection keeps rotating its own keys on its 90-day schedule, unattended. Those keys are now
+disposable: they protect session cookies, antiforgery tokens and the passkey/TOTP sign-in challenges, so
+losing them costs a signed-out session and a retry. Nothing irreplaceable rides on them any more.
+
+### Rotating the key
+
+The data-at-rest key is the "forever" key, so rotation is deliberate rather than automatic. Move the old
+value to `PreviousEncryptionKeys`, set the new one, restart:
+
+```bash
+DataAtRest__EncryptionKey='new-base64'
+DataAtRest__PreviousEncryptionKeys__0='old-base64'
+```
+
+At startup every TOTP secret and signing key still under an old key is re-wrapped under the new one, and
+the log says how many. Once a run reports nothing left to migrate, drop the previous key. Values carry the
+id of the key that wrote them, so the pass knows exactly what is left and re-running is harmless.
+
+Rotate **without** keeping the old key and TOTP enrolments become unreadable — the log names each affected
+user — while signing keys are simply retired and regenerated. Put the old key back and the next restart
+finishes the job; nothing is destroyed in the meantime.
+
+### Keeping the keys on disk instead
+
+`DataAtRest:KeysOnFileSystem=true` puts the Data Protection ring back in the user profile
+(`/home/app/.aspnet/DataProtection-Keys` in the container, `~/.aspnet/DataProtection-Keys` under
+`dotnet run`), still encrypted with your key. Mount a volume there if you use it; a bind mount must be
+writable by uid 1654. Replicas then need to share that directory. The database is the default because it
+needs none of this.
 
 ---
 

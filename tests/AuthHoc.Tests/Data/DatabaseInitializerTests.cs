@@ -25,6 +25,7 @@ public class DatabaseInitializerTests
             .AddSingleton<TimeProvider>(FakeTime.At())
             .AddSingleton(env)
             .AddSingleton(lifetime ?? Substitute.For<IHostApplicationLifetime>())
+            .AddSingleton(TestKeys.Encryptor())
             .AddAuthHocData(database, seed)
             .BuildServiceProvider();
     }

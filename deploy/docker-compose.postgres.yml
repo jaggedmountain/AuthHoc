@@ -17,8 +17,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Database__ConnectionString: postgres://authhoc:authhoc@postgres:5432/authhoc?sslmode=disable
-    volumes:
-      - authhoc-dpkeys:/home/app/.aspnet/DataProtection-Keys
+      # The one secret this deployment has to carry: it wraps TOTP secrets, signing keys and the
+      # Data Protection ring, all of which live in postgres. Generate with: openssl rand -base64 32
+      DataAtRest__EncryptionKey: "${AUTHHOC_DATA_KEY:?set AUTHHOC_DATA_KEY, generate one with openssl rand -base64 32}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -40,5 +41,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  authhoc-dpkeys:
   authhoc-pgdata:

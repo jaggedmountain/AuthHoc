@@ -1,7 +1,6 @@
 using AuthHoc.Data;
 using AuthHoc.Oidc;
 using AuthHoc.Oidc.Keys;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,7 +27,7 @@ public sealed class RingHarness : IDisposable
         services.AddScoped(_ => new AuthHocDbContext(_dbOptions));
         _provider = services.BuildServiceProvider();
 
-        Protector = new KeyMaterialProtector(new EphemeralDataProtectionProvider());
+        Protector = new KeyMaterialProtector(TestKeys.Encryptor());
         Ring = NewRing();
     }
 

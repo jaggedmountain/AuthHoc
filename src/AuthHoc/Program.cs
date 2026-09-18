@@ -1,4 +1,5 @@
 using AuthHoc;
+using AuthHoc.Data;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,7 +9,10 @@ builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(settings.Proxy);
 builder.Services.AddSingleton(TimeProvider.System);
 
+// Data at rest first: the key it resolves is what wraps Data Protection, TOTP secrets and signing keys,
+// so it has to exist before any of those are registered. A bad or missing key fails startup here.
 builder.Services.AddAuthHocData(settings.Database, settings.Seed);
+builder.Services.AddDataAtRestProtection(settings.DataAtRest, ConnectionStringParser.Parse(settings.Database));
 builder.Services.AddAuthHocAuthentication(settings.Authentication);
 builder.Services.AddOidc(settings.Oidc);
 builder.Services.AddClaims();
