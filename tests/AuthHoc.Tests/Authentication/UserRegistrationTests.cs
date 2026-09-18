@@ -1,3 +1,4 @@
+using System.Globalization;
 using AuthHoc.Authentication;
 using AuthHoc.Authentication.Invitations;
 using AuthHoc.Data;
@@ -168,6 +169,22 @@ public class UserRegistrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Case_folding_does_not_depend_on_the_server_locale()
+    {
+        // Turkish lowercases "I" to dotless "ı", so a culture-sensitive fold would let "IAIN" past an
+        // existing "iain" and create two accounts differing only by case. Only reachable now that ICU is
+        // on — invariant mode made every locale behave the same and hid it.
+        using var _ = new CultureScope("tr-TR");
+        await RegisterAsync("iain");
+
+        var clash = await RegisterAsync("IAIN");
+
+        clash.Failure.Should().Be(RegistrationFailure.UsernameTaken);
+        _db.Users.Count(u => u.Username == "IAIN").Should().Be(0);
+    }
+
+
+    [Fact]
     public async Task Registration_can_be_switched_off_entirely()
     {
         _registration.Enabled = false;
@@ -210,5 +227,15 @@ public class UserRegistrationTests : IDisposable
         var token = Invite();
 
         (await RegisterAsync(token: $"  {token}\n")).User!.Status.Should().Be(UserStatus.Active);
+    }
+
+    /// <summary>Runs a block under a given culture and puts the old one back, whatever happens.</summary>
+    private sealed class CultureScope : IDisposable
+    {
+        private readonly CultureInfo _previous = CultureInfo.CurrentCulture;
+
+        public CultureScope(string name) => CultureInfo.CurrentCulture = new CultureInfo(name);
+
+        public void Dispose() => CultureInfo.CurrentCulture = _previous;
     }
 }

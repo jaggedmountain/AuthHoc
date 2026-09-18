@@ -63,7 +63,12 @@ public sealed class UserRegistration(
         }
 
         var name = username.Trim();
-        if (await db.Users.AnyAsync(u => u.Username.ToLower() == name.ToLower(), ct))
+
+        // ToLowerInvariant, not ToLower: EF evaluates this side client-side before parameterising it, so a
+        // culture-sensitive fold would make matching depend on the server's locale. Under tr-TR, "IAIN"
+        // lowercases to "ıaın" and would sail past an existing "iain".
+        var normalized = name.ToLowerInvariant();
+        if (await db.Users.AnyAsync(u => u.Username.ToLower() == normalized, ct))
             return new RegistrationResult(null, RegistrationFailure.UsernameTaken);
 
         var user = new User
