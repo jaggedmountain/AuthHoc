@@ -57,7 +57,8 @@
   //////////////////////
   // The one secret a deployment has to carry. 32 bytes of base64: openssl rand -base64 32
   // It wraps TOTP secrets, OIDC signing keys and the Data Protection key ring, all of which live in the
-  // database - so the database alone is inert without this. Required unless the database is in-memory.
+  // database - so the database alone is inert without this. Required unless the database is in-memory,
+  // where a key is generated per process so the same encryption path runs in development.
   "DataAtRest": {
     "EncryptionKey": null,
 

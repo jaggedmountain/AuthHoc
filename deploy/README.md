@@ -260,8 +260,11 @@ DataAtRest__EncryptionKey='the-base64-string'
 ```
 
 32 bytes of base64, nothing else accepted. Start without it against a real database and the app refuses to
-start, with that command in the error. An in-memory database is exempt: it discards everything on restart
-anyway, so a throwaway key is generated and a warning logged.
+start, with that command in the error.
+
+An in-memory database is exempt, since it discards everything on restart anyway: a key is generated for the
+process and a warning logged. It is a real key doing real work — encryption, the startup migration pass and
+all — so a development run exercises the same path a production one does. Only its lifetime differs.
 
 ### What this buys you
 

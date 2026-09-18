@@ -22,7 +22,7 @@ public static class SecurityServiceCollectionExtensions
     {
         services.TryAddSingleton(options);
 
-        var (key, ephemeral) = ResolveKey(options, database);
+        var (key, generated) = ResolveKey(options, database);
         var previous = options.PreviousEncryptionKeys
             .Select((value, i) => DataAtRestKey.Parse(value, $"DataAtRest:PreviousEncryptionKeys:{i}"))
             .ToList();
@@ -39,19 +39,22 @@ public static class SecurityServiceCollectionExtensions
         // No ProtectKeysWith* overload takes a raw key, so the encryptor goes in through the extensibility point.
         services.Configure<KeyManagementOptions>(o => o.XmlEncryptor = new DataAtRestXmlEncryptor(encryptor));
 
-        if (ephemeral)
-            services.AddHostedService<EphemeralKeyWarning>();
-        else
-            services.AddHostedService<DataAtRestMigration>();
+        // Always, generated key or not: a migration that only ever runs in production is a migration nobody
+        // has watched run. With a fresh key there is nothing to re-wrap, but the path is still exercised.
+        services.AddHostedService<DataAtRestMigration>();
+
+        if (generated)
+            services.AddHostedService<GeneratedKeyWarning>();
 
         return services;
     }
 
     /// <summary>
-    /// The configured key, or a throwaway one when the store is in-memory and nothing was configured — that
+    /// The configured key, or a generated one when the store is in-memory and nothing was configured — that
     /// database loses everything on restart anyway, so demanding a durable key for it would be theatre.
+    /// Either way there is a real key and the encryption path is live; only its lifetime differs.
     /// </summary>
-    private static (DataAtRestKey Key, bool Ephemeral) ResolveKey(DataAtRestOptions options, DatabaseTarget database)
+    private static (DataAtRestKey Key, bool Generated) ResolveKey(DataAtRestOptions options, DatabaseTarget database)
     {
         if (string.IsNullOrWhiteSpace(options.EncryptionKey) && database.Provider == DatabaseProvider.InMemory)
             return (DataAtRestKey.Parse(DataAtRestKey.Generate(), "generated key"), true);
@@ -61,7 +64,7 @@ public static class SecurityServiceCollectionExtensions
 }
 
 /// <summary>Says once, at startup, that nothing written this run will be readable after it.</summary>
-internal sealed class EphemeralKeyWarning(ILogger<EphemeralKeyWarning> logger) : IHostedService
+public sealed class GeneratedKeyWarning(ILogger<GeneratedKeyWarning> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken ct)
     {
