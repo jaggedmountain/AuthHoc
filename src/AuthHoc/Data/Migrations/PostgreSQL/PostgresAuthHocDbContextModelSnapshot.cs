@@ -337,6 +337,11 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("NormalizedUsername")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
@@ -366,8 +371,10 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
 
                     b.HasIndex("CertificateThumbprint");
 
-                    b.HasIndex("Username")
+                    b.HasIndex("NormalizedUsername")
                         .IsUnique();
+
+                    b.HasIndex("Username");
 
                     b.ToTable("Users");
                 });

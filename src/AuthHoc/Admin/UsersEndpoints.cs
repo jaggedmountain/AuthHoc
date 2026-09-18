@@ -49,8 +49,8 @@ public static class UsersEndpoints
             query = query.Where(u => u.Status == s);
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var needle = q.Trim().ToLowerInvariant();
-            query = query.Where(u => u.Username.ToLower().Contains(needle));
+            var needle = User.Normalize(q);
+            query = query.Where(u => u.NormalizedUsername.Contains(needle));
         }
 
         var total = await query.CountAsync(ct);
@@ -83,7 +83,7 @@ public static class UsersEndpoints
         if (v.HasErrors)
             return v.ToProblem();
 
-        if (await db.Users.AnyAsync(u => u.Username == username, ct))
+        if (await db.Users.AnyAsync(u => u.NormalizedUsername == User.Normalize(username), ct))
             return Conflict($"A user named '{username}' already exists.");
 
         var user = new User

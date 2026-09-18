@@ -9,8 +9,9 @@ internal static class AdminUserLookup
 {
     public static async Task<User?> FindAsync(AuthHocDbContext db, string idOrUsername, CancellationToken ct)
     {
+        var normalized = User.Normalize(idOrUsername);
         var matches = await db.Users
-            .Where(u => u.Id == idOrUsername || u.Username == idOrUsername)
+            .Where(u => u.Id == idOrUsername || u.NormalizedUsername == normalized)
             .ToListAsync(ct);
 
         return matches.FirstOrDefault(u => u.Id == idOrUsername) ?? matches.FirstOrDefault();

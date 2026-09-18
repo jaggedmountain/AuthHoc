@@ -273,6 +273,16 @@ containers:
 Running it repeatedly is safe: a database already at the latest migration reports "nothing to apply" and
 exits 0. `Database:InitOnly` is the same idea but also seeds, for when one job should do both.
 
+### Usernames
+
+A user has both the name as typed and a `NormalizedUsername` — invariant upper case — and the unique index
+sits on the normalized form. So `alice` and `Alice` cannot both exist, either spelling signs the same account
+in, and the admin API finds a user by any casing. The fold is invariant on purpose: a culture-sensitive one
+would read `IAIN` and `iain` as different accounts on a Turkish host.
+
+The database enforces it, not a check before the insert, so two concurrent registrations racing for the same
+name cannot both win.
+
 ### Adding a migration
 
 Change the model, then generate for **both** providers or they drift:

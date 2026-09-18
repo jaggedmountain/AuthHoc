@@ -23,7 +23,7 @@ public sealed class PasswordSignIn(AuthHocDbContext db, IPasswordHasher<User> ha
     {
         var user = string.IsNullOrEmpty(username)
             ? null
-            : await db.Users.SingleOrDefaultAsync(u => u.Username == username, ct);
+            : await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == User.Normalize(username), ct);
 
         if (user?.PasswordHash is null)
         {

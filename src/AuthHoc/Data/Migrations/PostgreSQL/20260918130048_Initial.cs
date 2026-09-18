@@ -132,6 +132,7 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                 {
                     Id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Username = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    NormalizedUsername = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     PasswordHash = table.Column<string>(type: "text", nullable: true),
                     TotpSecretProtected = table.Column<string>(type: "text", nullable: true),
                     TotpEnabled = table.Column<bool>(type: "boolean", nullable: false),
@@ -256,10 +257,15 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                 column: "CertificateThumbprint");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Users_NormalizedUsername",
+                table: "Users",
+                column: "NormalizedUsername",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Users_Username",
                 table: "Users",
-                column: "Username",
-                unique: true);
+                column: "Username");
         }
 
         /// <inheritdoc />

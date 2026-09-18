@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace AuthHoc.Data.Migrations.PostgreSQL
 {
     [DbContext(typeof(PostgresAuthHocDbContext))]
-    [Migration("20260918121458_Initial")]
+    [Migration("20260918130048_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -340,6 +340,11 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("NormalizedUsername")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
@@ -369,8 +374,10 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
 
                     b.HasIndex("CertificateThumbprint");
 
-                    b.HasIndex("Username")
+                    b.HasIndex("NormalizedUsername")
                         .IsUnique();
+
+                    b.HasIndex("Username");
 
                     b.ToTable("Users");
                 });

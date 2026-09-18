@@ -11,7 +11,12 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasMaxLength(64);
         b.Property(x => x.Username).HasMaxLength(256).IsRequired();
-        b.HasIndex(x => x.Username).IsUnique();
+        b.HasIndex(x => x.Username); // for ordering the admin list; uniqueness lives on the normalized form
+
+        // The database, not a pre-insert check, is what stops two accounts differing only by case. Compared
+        // with plain equality so it means the same on every provider regardless of collation.
+        b.Property(x => x.NormalizedUsername).HasMaxLength(256).IsRequired();
+        b.HasIndex(x => x.NormalizedUsername).IsUnique();
         b.Property(x => x.CertificateThumbprint).HasMaxLength(128);
         b.HasIndex(x => x.CertificateThumbprint);
         b.Property(x => x.CertificateSubject).HasMaxLength(1024);

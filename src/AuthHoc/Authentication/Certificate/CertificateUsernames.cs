@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using AuthHoc.Data;
+using AuthHoc.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace AuthHoc.Authentication;
@@ -21,6 +22,9 @@ public sealed class CertificateUsernames(AuthHocDbContext db)
         return candidate;
     }
 
-    private Task<bool> IsTakenAsync(string username, CancellationToken ct) =>
-        db.Users.AnyAsync(u => u.Username == username, ct);
+    private Task<bool> IsTakenAsync(string username, CancellationToken ct)
+    {
+        var normalized = User.Normalize(username);
+        return db.Users.AnyAsync(u => u.NormalizedUsername == normalized, ct);
+    }
 }

@@ -150,8 +150,8 @@ public sealed class SeedImporter(
     }
 
     private async Task<User?> FindUserByNameAsync(string username, CancellationToken ct) =>
-        db.Users.Local.FirstOrDefault(u => u.Username == username)
-        ?? await db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
+        db.Users.Local.FirstOrDefault(u => u.NormalizedUsername == User.Normalize(username))
+        ?? await db.Users.FirstOrDefaultAsync(u => u.NormalizedUsername == User.Normalize(username), ct);
 
     private async Task UpsertClientAsync(SeedClient seed, CancellationToken ct)
     {

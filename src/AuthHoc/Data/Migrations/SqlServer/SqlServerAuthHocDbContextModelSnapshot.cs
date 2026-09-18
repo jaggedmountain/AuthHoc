@@ -337,6 +337,11 @@ namespace AuthHoc.Data.Migrations.SqlServer
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("NormalizedUsername")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("nvarchar(max)");
 
@@ -366,8 +371,10 @@ namespace AuthHoc.Data.Migrations.SqlServer
 
                     b.HasIndex("CertificateThumbprint");
 
-                    b.HasIndex("Username")
+                    b.HasIndex("NormalizedUsername")
                         .IsUnique();
+
+                    b.HasIndex("Username");
 
                     b.ToTable("Users");
                 });

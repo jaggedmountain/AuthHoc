@@ -13,7 +13,7 @@ public sealed class ClaimsStore(AuthHocDbContext db, TimeProvider time)
     /// <summary>Resolves a route segment as a user Id first, then as a username.</summary>
     public async Task<User?> FindUserAsync(string idOrUsername, CancellationToken ct) =>
         await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == idOrUsername, ct)
-        ?? await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Username == idOrUsername, ct);
+        ?? await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedUsername == User.Normalize(idOrUsername), ct);
 
     public async Task<IReadOnlyList<UserClaim>> ListAsync(string userId, string clientId, CancellationToken ct)
     {

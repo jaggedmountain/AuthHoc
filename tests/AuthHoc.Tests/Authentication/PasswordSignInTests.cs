@@ -39,6 +39,24 @@ public class PasswordSignInTests
         result.User!.Id.Should().Be(user.Id);
     }
 
+    [Theory]
+    [InlineData("alice")]
+    [InlineData("Alice")]
+    [InlineData("ALICE")]
+    [InlineData("  alice  ")]
+    public async Task Any_spelling_of_the_username_signs_the_same_account_in(string typed)
+    {
+        // Registration refuses case-variant duplicates, so sign-in has to treat them as one account too —
+        // otherwise the uniqueness rule would have no rationale.
+        var user = StoredUser("correct horse battery");
+        var (signIn, _) = await Setup(user);
+
+        var result = await signIn.VerifyAsync(typed, "correct horse battery", CancellationToken.None);
+
+        result.Status.Should().Be(SignInStatus.Ok);
+        result.User!.Id.Should().Be(user.Id);
+    }
+
     [Fact]
     public async Task Wrong_password_is_invalid_credentials_without_user()
     {

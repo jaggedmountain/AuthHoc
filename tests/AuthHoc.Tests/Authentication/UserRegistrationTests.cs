@@ -3,6 +3,7 @@ using AuthHoc.Authentication;
 using AuthHoc.Authentication.Invitations;
 using AuthHoc.Data;
 using AuthHoc.Oidc.Extensions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Time.Testing;
 
@@ -227,6 +228,32 @@ public class UserRegistrationTests : IDisposable
         var token = Invite();
 
         (await RegisterAsync(token: $"  {token}\n")).User!.Status.Should().Be(UserStatus.Active);
+    }
+
+    [Fact]
+    public void Uniqueness_is_enforced_by_the_database_not_just_the_pre_insert_check()
+    {
+        // The check before the insert is a read-then-write race; the unique index is what actually makes two
+        // accounts differing only by case impossible. Asserted on the model because the in-memory provider
+        // does not enforce unique indexes — the real thing is exercised against postgres.
+        var user = _db.Model.FindEntityType(typeof(User))!;
+
+        var normalized = user.GetIndexes()
+            .Single(i => i.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(User.NormalizedUsername) }));
+        normalized.IsUnique.Should().BeTrue();
+
+        var plain = user.GetIndexes()
+            .Single(i => i.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(User.Username) }));
+        plain.IsUnique.Should().BeFalse("case-sensitive uniqueness on the typed form would defeat the point");
+    }
+
+    [Fact]
+    public async Task Normalization_follows_the_username()
+    {
+        var result = await RegisterAsync("MixedCase");
+
+        result.User!.Username.Should().Be("MixedCase", "the typed form is what gets shown back");
+        result.User.NormalizedUsername.Should().Be("MIXEDCASE");
     }
 
     /// <summary>Runs a block under a given culture and puts the old one back, whatever happens.</summary>
