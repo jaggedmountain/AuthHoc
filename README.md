@@ -42,7 +42,7 @@ Tailwind CSS builds automatically before `dotnet build` when `npm` is on the pat
 | Claims | per-user, per-client claims; user-owned (`__authhoc__`) claims composed with client claims; REST API for clients (`/api/clients/{clientId}/users/{userId}/claims`) and users (`/api/me/claims`) |
 | Accounts | self-registration at `/Register`: uninvited sign-ups wait in an approval queue, an admin-issued invitation (expiring, use-counted) pre-approves them |
 | Admin | seeding from JSON/config; `/api/admin/{users,clients,resources,review,invitations}` behind a scope or the `admin` role |
-| Storage | EF Core: in-memory, PostgreSQL or SQL Server, chosen by connection-string scheme |
+| Storage | EF Core: in-memory, PostgreSQL or SQL Server, chosen by connection-string scheme; schema versioned with migrations, applied at startup or by a separate `MigrateOnly` job |
 | Hosting | Kestrel, with or without nginx/Traefik; sub-path via `PathBase`; forwarded headers |
 
 ## Configuration at a glance

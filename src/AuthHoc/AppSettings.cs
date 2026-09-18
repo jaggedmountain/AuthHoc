@@ -30,7 +30,14 @@ public sealed class DatabaseOptions
     /// <summary>InMemory | PostgreSQL | SqlServer. Only needed when the connection string has no scheme.</summary>
     public string? Provider { get; set; }
 
-    /// <summary>Create/seed the database, then exit.</summary>
+    /// <summary>Apply migrations and exit, without seeding. For an init container or a one-off job.</summary>
+    /// <remarks>
+    /// Needs no data-at-rest key: migrations are schema and touch no encrypted value, so the job can run with
+    /// a DDL-privileged connection string and none of the runtime secrets.
+    /// </remarks>
+    public bool MigrateOnly { get; set; }
+
+    /// <summary>Migrate, seed, then exit.</summary>
     public bool InitOnly { get; set; }
 }
 

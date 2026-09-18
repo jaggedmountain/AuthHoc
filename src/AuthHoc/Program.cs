@@ -5,6 +5,12 @@ using Microsoft.AspNetCore.HttpOverrides;
 var builder = WebApplication.CreateBuilder(args);
 
 var settings = builder.Configuration.Get<AppSettings>() ?? new AppSettings();
+
+// Database:MigrateOnly is a job, not a server: apply the schema and exit with a code the orchestrator reads.
+// It builds none of the app, so it binds no port and writes nothing that would need the runtime secrets.
+if (settings.Database.MigrateOnly)
+    return await DatabaseMigrationJob.RunAsync(settings.Database);
+
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(settings.Proxy);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -55,6 +61,7 @@ app.MapAdmin();
 app.MapRazorPages();
 
 app.Run();
+return 0;
 
 /// <summary>Exposed for WebApplicationFactory in tests.</summary>
 public partial class Program { }

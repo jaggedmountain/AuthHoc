@@ -1,20 +1,23 @@
 using AuthHoc.Data.Seeding;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace AuthHoc.Data;
 
 /// <summary>
-/// Startup step: <c>EnsureCreated</c>, then import the merged seed (<c>Seed:File</c> + <c>Seed:Inline</c>).
+/// Startup step: bring the schema up to date, then import the merged seed (<c>Seed:File</c> + <c>Seed:Inline</c>).
 /// Registered first among hosted services so every other slice sees a ready database.
-/// With <c>Database:InitOnly</c> the host is stopped as soon as it has finished starting. (Stopping from inside
-/// <see cref="StartAsync"/> would cancel the start token handed to Kestrel and crash the host instead of exiting cleanly.)
 /// </summary>
+/// <remarks>
+/// <c>Database:InitOnly</c> stops the host once it has finished starting, to migrate and seed as a one-off job.
+/// (Stopping from inside <see cref="StartAsync"/> would cancel the start token handed to Kestrel and crash the
+/// host rather than exiting cleanly, so the stop is deferred to <c>ApplicationStarted</c>.)
+/// <c>Database:MigrateOnly</c> never reaches here — see <see cref="DatabaseMigrationJob"/>.
+/// </remarks>
 public sealed class DatabaseInitializer(
     IServiceScopeFactory scopes,
     DatabaseOptions options,
-    DatabaseTarget target,
+    DatabaseMigrator migrator,
     SeedLoader seeds,
     IHostApplicationLifetime lifetime,
     ILogger<DatabaseInitializer> logger) : IHostedService
@@ -32,14 +35,13 @@ public sealed class DatabaseInitializer(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Creates the schema if missing and applies the seed. Safe to call repeatedly.</summary>
+    /// <summary>Migrates, then seeds. Safe to call repeatedly.</summary>
     public async Task<SeedImportResult> InitializeAsync(CancellationToken cancellationToken)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
 
-        var created = await db.Database.EnsureCreatedAsync(cancellationToken);
-        logger.LogInformation("Database ready on {Provider} ({Created}).", target.Provider, created ? "schema created" : "schema existed");
+        await migrator.MigrateAsync(db, cancellationToken);
 
         var seed = seeds.Load();
         if (seed is null)

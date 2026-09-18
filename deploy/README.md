@@ -10,6 +10,7 @@ Contents
 2. [Configuration keys](#2-configuration-keys)
 3. [Database connection strings](#3-database-connection-strings)
 4. [Seeding](#4-seeding)
+4a. [Schema and migrations](#4a-schema-and-migrations)
 5. [Signing keys and rotation](#5-signing-keys-and-rotation)
 6. [The data-at-rest key (the one secret to keep)](#6-the-data-at-rest-key-the-one-secret-to-keep)
 7. [Reverse proxies, forwarded headers, PathBase](#7-reverse-proxies-forwarded-headers-pathbase)
@@ -84,7 +85,8 @@ JSON layout.
 | `AllowedHosts` | `*` | Standard ASP.NET Core host filtering |
 | `Database:ConnectionString` | `memory://authhoc` | `memory://name`, `postgres://…`, `sqlserver://…`, or a native string with `Provider` (section 3) |
 | `Database:Provider` | null | `InMemory` / `PostgreSQL` / `SqlServer` — only when the connection string has no scheme |
-| `Database:InitOnly` | `false` | Create schema + import seed, then exit 0 (init containers, one-off jobs) |
+| `Database:MigrateOnly` | `false` | Apply migrations and exit — schema only, no seed, no secrets (section 4a) |
+| `Database:InitOnly` | `false` | Migrate + import seed, then exit 0 |
 | `DataAtRest:EncryptionKey` | null | **Required** with a real database. 32 bytes base64; wraps TOTP secrets, signing keys and the Data Protection ring (section 6) |
 | `DataAtRest:PreviousEncryptionKeys` | `[]` | Keys this deployment used before; values under one are re-wrapped at startup |
 | `DataAtRest:KeysOnFileSystem` | `false` | Keep the Data Protection ring on disk instead of in the database |
@@ -139,9 +141,9 @@ The scheme picks the EF Core provider; the rest is converted to the provider's n
 | `sqlserver://user:pw@host:1433/db?TrustServerCertificate=true` | SQL Server | `mssql://` also accepted. Query keys pass through (`Encrypt=false`, …) |
 | `Host=…;Database=…;Username=…` + `Database:Provider=PostgreSQL` | as named | Native string, verbatim. Use when the URL form cannot express what you need |
 
-Percent-encode reserved characters in the password (`p@ss` → `p%40ss`). The schema is created with
-`EnsureCreated` on first start; there are no migrations in v1, so schema changes between versions
-mean a fresh database (or hand-applied DDL).
+Percent-encode reserved characters in the password (`p@ss` → `p%40ss`; the SQL Server example above needs
+`Str0ng%21Pass` for `Str0ng!Pass`). The schema is versioned with EF Core migrations and brought up to date at
+startup, or by a separate job — see [section 4a](#4a-schema-and-migrations).
 
 `Database:InitOnly=true` creates the schema, imports the seed and exits — useful as a Kubernetes init
 container or a compose `depends_on: condition: service_completed_successfully` step.
@@ -220,6 +222,80 @@ Seed__Inline__Users__0__Username=admin
 Seed__Inline__Users__0__Password=change-me-please
 Seed__Inline__Users__0__Roles=admin
 ```
+
+---
+
+## 4a. Schema and migrations
+
+The schema is versioned with EF Core migrations. Because EF generates provider-specific SQL, there are two
+sets — `Data/Migrations/PostgreSQL` and `Data/Migrations/SqlServer` — each owned by a subclass of the runtime
+context so both can live in one assembly without colliding. The right set is chosen from the connection
+string's scheme; the in-memory provider has no migrations and is simply created.
+
+A normal start applies anything outstanding and then seeds, so a single container needs no extra step.
+
+### Migrating as a separate job
+
+`Database:MigrateOnly=true` applies migrations and exits. It does **not** build the application: no port is
+bound, no signing key is minted, no Data Protection ring is written, and nothing is seeded. That matters
+because those things would be encrypted with a key this job has no reason to hold.
+
+So the job needs only a connection string — one that may differ from the runtime's, which is the usual shape:
+DDL rights here, least privilege there.
+
+```bash
+Database__ConnectionString='postgres://migrator:pw@db/authhoc' Database__MigrateOnly=true \
+  dotnet AuthHoc.dll
+```
+
+The exit code is what an orchestrator reads: **0** applied or already current, **1** failed. A failure means
+the app should not start, so an init container failing the pod is the correct outcome.
+
+```yaml
+initContainers:
+  - name: migrate
+    image: authhoc:latest
+    env:
+      - name: Database__MigrateOnly
+        value: "true"
+      - name: Database__ConnectionString          # DDL-privileged
+        valueFrom: { secretKeyRef: { name: authhoc-migrate, key: connection } }
+containers:
+  - name: authhoc
+    image: authhoc:latest
+    env:
+      - name: Database__ConnectionString          # least privilege, no DDL
+        valueFrom: { secretKeyRef: { name: authhoc, key: connection } }
+      - name: DataAtRest__EncryptionKey
+        valueFrom: { secretKeyRef: { name: authhoc, key: data-key } }
+```
+
+Running it repeatedly is safe: a database already at the latest migration reports "nothing to apply" and
+exits 0. `Database:InitOnly` is the same idea but also seeds, for when one job should do both.
+
+### Adding a migration
+
+Change the model, then generate for **both** providers or they drift:
+
+```bash
+dotnet ef migrations add <Name> --project src/AuthHoc \
+  --context PostgresAuthHocDbContext  --output-dir Data/Migrations/PostgreSQL
+dotnet ef migrations add <Name> --project src/AuthHoc \
+  --context SqlServerAuthHocDbContext --output-dir Data/Migrations/SqlServer
+```
+
+`dotnet ef` is pinned in `.config/dotnet-tools.json`; run `dotnet tool restore` first. A design-time factory
+supplies a dummy connection string, so no database is needed to generate or script a migration:
+
+```bash
+dotnet ef migrations script --project src/AuthHoc --context PostgresAuthHocDbContext --idempotent
+```
+
+### A note on globalization
+
+`InvariantGlobalization` must stay off: `Microsoft.Data.SqlClient` refuses to open a connection in invariant
+mode. The Debian-based runtime image ships ICU, so nothing extra is needed; an Alpine base would need
+`icu-libs`.
 
 ---
 

@@ -4,8 +4,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AuthHoc.Data;
 
-public class AuthHocDbContext(DbContextOptions<AuthHocDbContext> options) : DbContext(options), IDataProtectionKeyContext
+public class AuthHocDbContext : DbContext, IDataProtectionKeyContext
 {
+    public AuthHocDbContext(DbContextOptions<AuthHocDbContext> options) : base(options) { }
+
+    /// <summary>For the provider-specific subclasses in <c>Data/Migrations</c> that own the migration sets.</summary>
+    protected AuthHocDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<User> Users => Set<User>();
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Resource> Resources => Set<Resource>();

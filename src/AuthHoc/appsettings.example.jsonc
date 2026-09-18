@@ -35,7 +35,11 @@
     // InMemory | PostgreSQL | SqlServer. Only required when ConnectionString has no scheme.
     "Provider": null,
 
-    // true: create the schema and import seed data, then exit 0. For init containers / one-off jobs.
+    // true: apply migrations and exit 0 - schema only, no seed. Builds none of the app, so it binds no
+    // port and needs no DataAtRest key; give it a DDL-privileged connection string. Exit 1 on failure.
+    "MigrateOnly": false,
+
+    // true: migrate, import seed data, then exit 0. For one job that does both.
     "InitOnly": false
   },
 

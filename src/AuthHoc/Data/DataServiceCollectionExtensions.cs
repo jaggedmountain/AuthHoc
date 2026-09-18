@@ -29,6 +29,7 @@ public static class DataServiceCollectionExtensions
         // Resolved from DI (not captured) so tests can swap the DatabaseTarget singleton after registration.
         services.AddDbContext<AuthHocDbContext>((sp, o) => Configure(o, sp.GetRequiredService<DatabaseTarget>()));
 
+        services.AddSingleton<DatabaseMigrator>();
         services.TryAddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddSingleton<SeedLoader>();
         services.AddScoped<SeedImporter>();
