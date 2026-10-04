@@ -34,6 +34,7 @@ public static class OidcFlowsRegistration
         services.AddScoped<DeviceAuthorizationEndpoint>();
 
         services.AddScoped<UserInfoEndpoint>();
+        services.AddSingleton<IdTokenHint>();
         services.AddScoped<EndSessionEndpoint>();
         return services;
     }

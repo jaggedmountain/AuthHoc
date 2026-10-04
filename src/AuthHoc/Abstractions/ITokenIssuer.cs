@@ -21,4 +21,6 @@ public sealed record TokenDescriptor(
     TimeSpan Lifetime,
     string? Nonce,
     DateTimeOffset? AuthTime,
-    string? SessionId);
+    string? SessionId,
+    IReadOnlyList<string>? Amr = null,
+    string? GrantChain = null);

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AuthHoc.Abstractions;
 using AuthHoc.Data;
 using AuthHoc.Domain;
+using AuthHoc.Oidc.Authorize;
 using AuthHoc.Oidc.Extensions;
 using AuthHoc.Oidc.Token;
 
@@ -32,26 +33,38 @@ public sealed class TokenResponseFactory(
 
         var resolution = await scopes.ResolveAsync(issuance.Scope, ct);
         var subject = issuance.UserId ?? client.Id;
+        var userId = issuance.UserId;
 
-        // An empty filter means "all claims" to the composer, so only ask when something was actually granted.
-        IReadOnlyList<Claim> claims = issuance.UserId is not null && resolution.ClaimTypes.Count > 0
-            ? await composer.ComposeAsync(issuance.UserId, client.Id, resolution.ClaimTypes, ct)
+        // The ID token carries identity and session claims only, unless the client opted scopes in (IdTokenScopes) or
+        // asked for claims by name. OIDC Core §5.4: when an access token is issued — always, here — scope claims come
+        // from userinfo.
+        var idTypes = userId is null ? [] : await IdTokenClaimTypesAsync(issuance, ct);
+
+        // One composer call covers both tokens. An empty filter means "all claims" to the composer, so only ask when
+        // something was actually granted or requested.
+        var wanted = resolution.ClaimTypes.Union(idTypes, StringComparer.Ordinal).ToArray();
+        IReadOnlyList<Claim> composed = userId is not null && wanted.Length > 0
+            ? await composer.ComposeAsync(userId, client.Id, wanted, ct)
             : [];
+        var accessTypes = resolution.ClaimTypes.ToHashSet(StringComparer.Ordinal);
+        var accessClaims = composed.Where(c => accessTypes.Contains(c.Type)).ToArray();
+        var idClaims = composed.Where(c => idTypes.Contains(c.Type)).ToArray();
 
+        var amr = issuance.Amr.Tokens();
         var accessLifetime = client.Durations.AccessToken.ParseTimeSpan();
         var accessToken = await issuer.IssueAccessTokenAsync(
-            new TokenDescriptor(issuance.Issuer, subject, client.Id, resolution.Audiences, issuance.Scope, claims,
-                accessLifetime, null, issuance.AuthTime, issuance.SessionId),
+            new TokenDescriptor(issuance.Issuer, subject, client.Id, resolution.Audiences, issuance.Scope, accessClaims,
+                accessLifetime, null, issuance.AuthTime, issuance.SessionId,
+                // Names the chain so bearer validation can refuse the token once the chain is revoked.
+                GrantChain: userId is not null ? issuance.ChainId : null),
             ct);
 
         string? idToken = null;
-        if (issuance.UserId is not null && issuance.Scope.HasToken(Constants.Scopes.OpenId))
+        if (userId is not null && issuance.Scope.HasToken(Constants.Scopes.OpenId))
         {
-            var standard = ScopeResolver.StandardClaimTypesFor(issuance.Scope).ToHashSet(StringComparer.Ordinal);
-            var idClaims = claims.Where(c => standard.Contains(c.Type)).ToArray();
             idToken = await issuer.IssueIdTokenAsync(
                 new TokenDescriptor(issuance.Issuer, subject, client.Id, [client.Id], issuance.Scope, idClaims,
-                    client.Durations.IdToken.ParseTimeSpan(), issuance.Nonce, issuance.AuthTime, issuance.SessionId),
+                    client.Durations.IdToken.ParseTimeSpan(), issuance.Nonce, issuance.AuthTime, issuance.SessionId, amr),
                 accessToken,
                 ct);
         }
@@ -92,10 +105,36 @@ public sealed class TokenResponseFactory(
             CreatedAt = now,
             ExpiresAt = expiresAt,
             ChainStartedAt = chainStartedAt,
+            Amr = issuance.Amr,
+            ClaimsRequest = issuance.ClaimsRequest,
         };
         grant.ChainId = issuance.ChainId ?? grant.Id;
 
         grants.Add(grant);
         return handle;
+    }
+
+    /// <summary>
+    /// Claim types for the ID token: those released by granted scopes the client opted in via
+    /// <see cref="Client.IdTokenScopes"/>, plus <c>id_token</c> claims requested by name — the latter only within what
+    /// the client's allowed scopes could release.
+    /// </summary>
+    private async Task<HashSet<string>> IdTokenClaimTypesAsync(TokenIssuance issuance, CancellationToken ct)
+    {
+        var client = issuance.Client;
+        var types = new HashSet<string>(StringComparer.Ordinal);
+
+        var optedIn = issuance.Scope.Tokens().Where(s => client.IdTokenScopes.HasToken(s)).ToArray();
+        if (optedIn.Length > 0)
+            types.UnionWith((await scopes.ResolveAsync(ScopeTokens.Join(optedIn), ct)).ClaimTypes);
+
+        var requested = ClaimsRequest.Deserialize(issuance.ClaimsRequest).IdToken;
+        if (requested.Count > 0)
+        {
+            var permitted = await scopes.PermittedClaimTypesAsync(client, ct);
+            types.UnionWith(requested.Where(permitted.Contains));
+        }
+
+        return types;
     }
 }

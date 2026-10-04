@@ -19,6 +19,7 @@
       "AllowedGrants": "authorization_code refresh_token",
       "AllowedScopes": "openid profile email offline_access api.read",
       "RequirePkce": true,
+      "IdTokenScopes": "profile email",
       "Durations": {
         "Code": "5m",
         "AccessToken": "1h",

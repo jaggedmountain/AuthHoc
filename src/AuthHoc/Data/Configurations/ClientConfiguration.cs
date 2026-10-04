@@ -11,6 +11,7 @@ public sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasMaxLength(128);
         b.Property(x => x.Name).HasMaxLength(256);
+        b.Property(x => x.IdTokenScopes).HasMaxLength(2048);
         b.Property(x => x.Secrets).HasJsonConversion();
         b.Property(x => x.RedirectUris).HasJsonConversion();
         b.Property(x => x.PostLogoutRedirectUris).HasJsonConversion();

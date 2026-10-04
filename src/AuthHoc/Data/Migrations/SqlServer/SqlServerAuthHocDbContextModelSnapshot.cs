@@ -43,6 +43,11 @@ namespace AuthHoc.Data.Migrations.SqlServer
                     b.Property<bool>("Enabled")
                         .HasColumnType("bit");
 
+                    b.Property<string>("IdTokenScopes")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -77,6 +82,10 @@ namespace AuthHoc.Data.Migrations.SqlServer
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("Amr")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<DateTimeOffset?>("AuthTime")
                         .HasColumnType("datetimeoffset");
 
@@ -86,6 +95,10 @@ namespace AuthHoc.Data.Migrations.SqlServer
 
                     b.Property<DateTimeOffset?>("ChainStartedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ClaimsRequest")
+                        .HasMaxLength(8192)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ClientId")
                         .IsRequired()

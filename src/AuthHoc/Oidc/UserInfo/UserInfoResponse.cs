@@ -1,10 +1,11 @@
 using System.Security.Claims;
+using AuthHoc.Oidc.Tokens;
 
 namespace AuthHoc.Oidc.UserInfo;
 
 /// <summary>
-/// Shapes composed claims as the OIDC userinfo JSON object: <c>sub</c> first, repeated types become arrays,
-/// <c>email_verified</c> becomes a boolean.
+/// Shapes composed claims as the OIDC userinfo JSON object: <c>sub</c> first, values typed per
+/// <see cref="StandardClaimValues"/> — the same rule the ID token uses.
 /// </summary>
 public static class UserInfoResponse
 {
@@ -14,18 +15,10 @@ public static class UserInfoResponse
 
         foreach (var group in claims.Where(c => c.Type != "sub").GroupBy(c => c.Type, StringComparer.Ordinal))
         {
-            var values = group.Select(c => Convert(group.Key, c.Value)).ToArray();
-            result[group.Key] = values.Length == 1 ? values[0] : values;
+            var values = group.Select(c => c.Value).Distinct(StringComparer.Ordinal).ToArray();
+            result[group.Key] = StandardClaimValues.Shape(group.Key, values);
         }
 
         return result;
-    }
-
-    private static object Convert(string type, string value)
-    {
-        if (type == "email_verified" && bool.TryParse(value, out var verified))
-            return verified;
-
-        return value;
     }
 }

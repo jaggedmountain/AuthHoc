@@ -49,7 +49,7 @@ public sealed class DeviceCodeGrantHandler(GrantStore grants, TokenResponseFacto
 
         return await tokens.CreateAsync(
             new TokenIssuance(client, issuer, grant.Scope, grant.UserId, Nonce: null, grant.AuthTime, grant.SessionId,
-                ChainId: grant.Id, ChainStartedAt: now, Consuming: grant),
+                ChainId: grant.Id, ChainStartedAt: now, Consuming: grant, Amr: grant.Amr),
             ct);
     }
 }

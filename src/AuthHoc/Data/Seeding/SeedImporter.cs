@@ -175,6 +175,7 @@ public sealed class SeedImporter(
         client.AllowedScopes = seed.AllowedScopes ?? string.Empty;
         client.RequirePkce = seed.RequirePkce;
         client.SkipConsent = seed.SkipConsent;
+        client.IdTokenScopes = seed.IdTokenScopes ?? string.Empty;
         client.Durations = Copy(seed.Durations ?? new ClientDurations());
     }
 

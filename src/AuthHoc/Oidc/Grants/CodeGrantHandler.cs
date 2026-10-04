@@ -48,7 +48,7 @@ public sealed class CodeGrantHandler(GrantStore grants, TokenResponseFactory tok
 
         return await tokens.CreateAsync(
             new TokenIssuance(client, issuer, grant.Scope, grant.UserId, grant.Nonce, grant.AuthTime, grant.SessionId,
-                ChainId: grant.Id, ChainStartedAt: now, Consuming: grant),
+                ChainId: grant.Id, ChainStartedAt: now, Consuming: grant, Amr: grant.Amr, ClaimsRequest: grant.ClaimsRequest),
             ct);
     }
 }

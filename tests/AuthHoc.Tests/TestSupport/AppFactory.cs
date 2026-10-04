@@ -13,6 +13,19 @@ public class AppFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbName = Guid.NewGuid().ToString("n");
 
+    /// <summary>
+    /// Keeps test hosts off inotify. Every host would otherwise watch appsettings.json for changes, and dozens of
+    /// hosts start in parallel; on Linux they share a per-user limit of inotify instances (often 128, much of it
+    /// already held by editors and the desktop). Exhausting it fails whichever hosts start next with an IOException
+    /// — a different, random set of tests each run. Tests never need config hot-reload, and polling covers any
+    /// file watching that remains. Set once, before the first host is built; host configuration reads DOTNET_ vars.
+    /// </summary>
+    static AppFactory()
+    {
+        Environment.SetEnvironmentVariable("DOTNET_hostBuilder__reloadConfigOnChange", "false");
+        Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "true");
+    }
+
     public Action<IServiceCollection>? ConfigureServices { get; init; }
     public Dictionary<string, string?> Settings { get; init; } = [];
 

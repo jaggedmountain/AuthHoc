@@ -43,6 +43,11 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("IdTokenScopes")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -77,6 +82,10 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Amr")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<DateTimeOffset?>("AuthTime")
                         .HasColumnType("timestamp with time zone");
 
@@ -86,6 +95,10 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
 
                     b.Property<DateTimeOffset?>("ChainStartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClaimsRequest")
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
 
                     b.Property<string>("ClientId")
                         .IsRequired()

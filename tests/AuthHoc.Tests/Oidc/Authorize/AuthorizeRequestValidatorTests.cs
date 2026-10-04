@@ -74,12 +74,59 @@ public class AuthorizeRequestValidatorTests : IDisposable
     }
 
     [Fact]
-    public async Task Missing_redirect_uri_uses_the_only_registered_one()
+    public async Task Plain_oauth_request_without_redirect_uri_uses_the_only_registered_one()
     {
-        var result = await _validator.ValidateAsync(Valid() with { RedirectUri = null }, default);
+        var result = await _validator.ValidateAsync(Valid() with { RedirectUri = null, Scope = "profile" }, default);
 
         result.IsValid.Should().BeTrue();
         result.RedirectUri.Should().Be("https://client.example/cb");
+    }
+
+    [Fact]
+    public async Task OpenId_request_without_redirect_uri_is_rejected_without_redirecting()
+    {
+        // OIDC Core §3.1.2.1 — and the conformance suite's oidcc-ensure-redirect-uri-in-authorization-request.
+        var result = await _validator.ValidateAsync(Valid() with { RedirectUri = null }, default);
+
+        result.Error.Should().Be("invalid_request");
+        result.CanRedirect.Should().BeFalse("the client never said where its response should go");
+    }
+
+    [Fact]
+    public async Task Request_object_is_refused_as_unsupported()
+    {
+        var result = await _validator.ValidateAsync(Valid() with { RequestObject = "eyJhbGciOiJub25lIn0.e30." }, default);
+
+        result.Error.Should().Be("request_not_supported");
+        result.CanRedirect.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Request_object_is_refused_even_when_redirect_uri_is_only_inside_it()
+    {
+        // The single registered URI is still a safe place to deliver the refusal.
+        var result = await _validator.ValidateAsync(Valid() with { RequestObject = "eyJhbGciOiJub25lIn0.e30.", RedirectUri = null }, default);
+
+        result.Error.Should().Be("request_not_supported");
+        result.RedirectUri.Should().Be("https://client.example/cb");
+    }
+
+    [Fact]
+    public async Task Malformed_claims_parameter_is_rejected()
+    {
+        var result = await _validator.ValidateAsync(Valid() with { Claims = "{not json" }, default);
+
+        result.Error.Should().Be("invalid_request");
+        result.CanRedirect.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Request_uri_is_refused_as_unsupported()
+    {
+        var result = await _validator.ValidateAsync(Valid() with { RequestUri = "https://client.example/req.jwt" }, default);
+
+        result.Error.Should().Be("request_uri_not_supported");
+        result.CanRedirect.Should().BeTrue();
     }
 
     [Fact]

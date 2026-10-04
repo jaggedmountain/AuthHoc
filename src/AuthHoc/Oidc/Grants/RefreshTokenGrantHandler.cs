@@ -49,7 +49,8 @@ public sealed class RefreshTokenGrantHandler(GrantStore grants, TokenResponseFac
 
         return await tokens.CreateAsync(
             new TokenIssuance(client, issuer, scope, grant.UserId, Nonce: null, grant.AuthTime, grant.SessionId,
-                ChainId: chainId, ChainStartedAt: grant.ChainStartedAt ?? grant.CreatedAt, Consuming: grant),
+                ChainId: chainId, ChainStartedAt: grant.ChainStartedAt ?? grant.CreatedAt, Consuming: grant,
+                Amr: grant.Amr, ClaimsRequest: grant.ClaimsRequest),
             ct);
     }
 }

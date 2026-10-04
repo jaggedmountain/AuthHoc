@@ -3,8 +3,8 @@ using AuthHoc.Domain;
 
 namespace AuthHoc.Oidc.Authorize;
 
-/// <summary>The cookie session as Authorize sees it: <c>sub</c>, <c>auth_time</c> (unix seconds) and <c>sid</c>.</summary>
-public sealed record AuthenticatedSession(string Subject, DateTimeOffset? AuthTime, string? SessionId)
+/// <summary>The cookie session as Authorize sees it: <c>sub</c>, <c>auth_time</c> (unix seconds), <c>sid</c> and <c>amr</c>.</summary>
+public sealed record AuthenticatedSession(string Subject, DateTimeOffset? AuthTime, string? SessionId, IReadOnlyList<string> Amr)
 {
     /// <summary>Null when the principal is not authenticated or carries no subject.</summary>
     public static AuthenticatedSession? From(ClaimsPrincipal user)
@@ -20,6 +20,7 @@ public sealed record AuthenticatedSession(string Subject, DateTimeOffset? AuthTi
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : null;
 
-        return new AuthenticatedSession(subject, authTime, user.FindFirstValue(Constants.ClaimTypes.SessionId));
+        var amr = user.FindAll(Constants.ClaimTypes.Amr).Select(c => c.Value).Distinct(StringComparer.Ordinal).ToArray();
+        return new AuthenticatedSession(subject, authTime, user.FindFirstValue(Constants.ClaimTypes.SessionId), amr);
     }
 }

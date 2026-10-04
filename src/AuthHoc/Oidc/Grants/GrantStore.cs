@@ -25,11 +25,15 @@ public sealed class GrantStore(AuthHocDbContext db)
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
-    /// <summary>Revokes every live refresh grant in a rotation chain. Returns how many were revoked.</summary>
+    /// <summary>Revokes a chain: every live refresh grant in it, and its root. Returns how many grants were revoked.</summary>
     public async Task<int> RevokeChainAsync(string chainId, DateTimeOffset now, CancellationToken ct)
     {
+        // The root — the code or device grant the chain started from — is revoked too: access tokens name it in their
+        // GrantChain claim, and bearer validation refuses them once it is revoked. That covers clients that never
+        // received a refresh token, where the root is the only grant in the chain.
         var live = await db.Grants
-            .Where(g => g.Kind == GrantKind.Refresh && g.ChainId == chainId && g.RevokedAt == null)
+            .Where(g => g.RevokedAt == null &&
+                        ((g.Kind == GrantKind.Refresh && g.ChainId == chainId) || g.Id == chainId))
             .ToListAsync(ct);
 
         foreach (var grant in live)

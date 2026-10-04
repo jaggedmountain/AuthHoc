@@ -12,6 +12,8 @@ namespace AuthHoc.Oidc.Grants;
 /// The single-use grant being redeemed. The factory marks it consumed only once issuance has succeeded, so a refusal
 /// leaves it redeemable — handlers must not mark it themselves.
 /// </param>
+/// <param name="Amr">Space-delimited sign-in methods, from the grant; drives the ID token's <c>amr</c> and <c>acr</c>.</param>
+/// <param name="ClaimsRequest">Stored <c>claims</c> parameter, from the grant; see <see cref="Authorize.ClaimsRequest"/>.</param>
 public sealed record TokenIssuance(
     Client Client,
     string Issuer,
@@ -22,4 +24,6 @@ public sealed record TokenIssuance(
     string? SessionId = null,
     string? ChainId = null,
     DateTimeOffset? ChainStartedAt = null,
-    Grant? Consuming = null);
+    Grant? Consuming = null,
+    string? Amr = null,
+    string? ClaimsRequest = null);

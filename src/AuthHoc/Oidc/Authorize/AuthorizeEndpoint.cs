@@ -31,6 +31,8 @@ public sealed class AuthorizeEndpoint(
 
         if (!validation.IsValid)
         {
+            // A refused request object may hold the client's response_mode and state; deliver the refusal accordingly.
+            request = request.WithRequestObjectDeliveryHints();
             return validation.CanRedirect
                 ? AuthorizeResponseWriter.Error(validation.RedirectUri!, request.ResponseMode, validation.Error!, validation.ErrorDescription, request.State, issuer)
                 : ErrorPage(validation.Error!, validation.ErrorDescription);
@@ -106,6 +108,9 @@ public sealed class AuthorizeEndpoint(
             CodeChallengeMethod = request.CodeChallengeMethod,
             SessionId = session.SessionId,
             AuthTime = session.AuthTime,
+            Amr = session.Amr.Count > 0 ? ScopeTokens.Join(session.Amr) : null,
+            // Validated above; stored normalized, so the grant never holds what the client sent verbatim.
+            ClaimsRequest = ClaimsRequest.TryParse(request.Claims, out var claims) ? claims.Serialize() : null,
             CreatedAt = now,
             ExpiresAt = now + client.Durations.Code.ParseTimeSpan(),
         }, ct);

@@ -1,0 +1,129 @@
+{
+  "Users": [
+    {
+      "Username": "suite",
+      "Password": "suite-password-local-only"
+    }
+  ],
+  "Clients": [
+    {
+      "Id": "suite-client-1",
+      "Name": "Conformance suite client 1",
+      "Secrets": [
+        "suite-secret-1-local-only-hs256-needs-32-bytes"
+      ],
+      "RedirectUris": [
+        "https://localhost.emobix.co.uk:9443/test/a/authhoc/callback",
+        "https://localhost.emobix.co.uk:9443/test/a/authhoc/callback?dummy1=lorem&dummy2=ipsum"
+      ],
+      "PostLogoutRedirectUris": [
+        "https://localhost.emobix.co.uk:9443/test/a/authhoc/post_logout_redirect"
+      ],
+      "AllowedGrants": "authorization_code refresh_token",
+      "AllowedScopes": "openid profile email offline_access",
+      "RequirePkce": false,
+      "SkipConsent": true
+    },
+    {
+      "Id": "suite-client-2",
+      "Name": "Conformance suite client 2",
+      "Secrets": [
+        "suite-secret-2-local-only-hs256-needs-32-bytes"
+      ],
+      "RedirectUris": [
+        "https://localhost.emobix.co.uk:9443/test/a/authhoc/callback",
+        "https://localhost.emobix.co.uk:9443/test/a/authhoc/callback?dummy1=lorem&dummy2=ipsum"
+      ],
+      "PostLogoutRedirectUris": [
+        "https://localhost.emobix.co.uk:9443/test/a/authhoc/post_logout_redirect"
+      ],
+      "AllowedGrants": "authorization_code refresh_token",
+      "AllowedScopes": "openid profile email offline_access",
+      "RequirePkce": false,
+      "SkipConsent": true
+    }
+  ],
+  "Resources": [],
+  "Claims": [
+    {
+      "Username": "suite",
+      "Type": "name",
+      "Value": "Suite Tester"
+    },
+    {
+      "Username": "suite",
+      "Type": "given_name",
+      "Value": "Suite"
+    },
+    {
+      "Username": "suite",
+      "Type": "family_name",
+      "Value": "Tester"
+    },
+    {
+      "Username": "suite",
+      "Type": "middle_name",
+      "Value": "Quinn"
+    },
+    {
+      "Username": "suite",
+      "Type": "nickname",
+      "Value": "Tess"
+    },
+    {
+      "Username": "suite",
+      "Type": "preferred_username",
+      "Value": "suite"
+    },
+    {
+      "Username": "suite",
+      "Type": "profile",
+      "Value": "https://example.test/suite"
+    },
+    {
+      "Username": "suite",
+      "Type": "picture",
+      "Value": "https://example.test/suite.png"
+    },
+    {
+      "Username": "suite",
+      "Type": "website",
+      "Value": "https://example.test"
+    },
+    {
+      "Username": "suite",
+      "Type": "gender",
+      "Value": "other"
+    },
+    {
+      "Username": "suite",
+      "Type": "birthdate",
+      "Value": "1990-01-01"
+    },
+    {
+      "Username": "suite",
+      "Type": "zoneinfo",
+      "Value": "America/Denver"
+    },
+    {
+      "Username": "suite",
+      "Type": "locale",
+      "Value": "en-US"
+    },
+    {
+      "Username": "suite",
+      "Type": "updated_at",
+      "Value": "1700000000"
+    },
+    {
+      "Username": "suite",
+      "Type": "email",
+      "Value": "suite@example.test"
+    },
+    {
+      "Username": "suite",
+      "Type": "email_verified",
+      "Value": "true"
+    }
+  ]
+}

@@ -104,7 +104,7 @@ public class TokenIssuerTests
     }
 
     [Fact]
-    public async Task Id_token_carries_oidc_claims_and_only_profile_or_email_claims()
+    public async Task Id_token_carries_oidc_claims_and_exactly_the_user_claims_it_is_given()
     {
         var issuer = Issuer();
         var accessToken = await issuer.IssueAccessTokenAsync(Descriptor(), CancellationToken.None);
@@ -121,9 +121,10 @@ public class TokenIssuerTests
         jwt.GetClaim("at_hash").Value.Should().Be(AtHash.Compute(accessToken));
         jwt.IssuedAt.Should().Be(FakeTime.Epoch.UtcDateTime);
         jwt.ValidTo.Should().Be(FakeTime.Epoch.UtcDateTime.AddHours(1));
+        // Which user claims belong in the ID token is TokenResponseFactory's decision; the builder writes what it is given.
         jwt.GetClaim("name").Value.Should().Be("Alice");
         jwt.GetClaim("email").Value.Should().Be("alice@example.test");
-        jwt.TryGetClaim("role", out _).Should().BeFalse("non-profile claims stay out of the ID token");
+        jwt.GetClaim("role").Should().NotBeNull();
         jwt.TryGetClaim("client_id", out _).Should().BeFalse();
         jwt.TryGetClaim("scope", out _).Should().BeFalse();
     }
@@ -152,6 +153,73 @@ public class TokenIssuerTests
         jwt.TryGetClaim("sid", out _).Should().BeFalse();
         jwt.TryGetClaim("at_hash", out _).Should().BeFalse();
         jwt.TryGetClaim("auth_time", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Id_token_standard_claims_carry_their_json_types()
+    {
+        var descriptor = Descriptor(claims:
+        [
+            new Claim("email_verified", "true"),
+            new Claim("updated_at", "1700000000"),
+            new Claim("name", "Alice"),
+            new Claim("name", "Alicia"),
+        ]);
+
+        var jwt = Read(await Issuer().IssueIdTokenAsync(descriptor, null, CancellationToken.None));
+        using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(jwt.EncodedPayload));
+
+        payload.RootElement.GetProperty("email_verified").ValueKind.Should().Be(JsonValueKind.True);
+        payload.RootElement.GetProperty("updated_at").ValueKind.Should().Be(JsonValueKind.Number);
+        payload.RootElement.GetProperty("name").ValueKind.Should().Be(JsonValueKind.String, "standard claims are single-valued");
+    }
+
+    [Theory]
+    [InlineData(new[] { "pwd" }, Acr.SingleFactor)]
+    [InlineData(new[] { "pwd", "otp" }, Acr.MultiFactor)]
+    [InlineData(new[] { "swk", "user", "mfa" }, Acr.MultiFactor)]
+    [InlineData(new[] { "swk", "user" }, Acr.SingleFactor)]
+    [InlineData(new[] { "x509" }, Acr.SingleFactor)]
+    public async Task Id_token_reports_amr_and_the_acr_derived_from_it(string[] amr, string acr)
+    {
+        var jwt = Read(await Issuer().IssueIdTokenAsync(Descriptor() with { Amr = amr }, null, CancellationToken.None));
+        using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(jwt.EncodedPayload));
+
+        payload.RootElement.GetProperty("amr").EnumerateArray().Select(e => e.GetString()).Should().Equal(amr);
+        payload.RootElement.GetProperty("acr").GetString().Should().Be(acr);
+    }
+
+    [Fact]
+    public async Task Id_token_omits_amr_and_acr_when_the_sign_in_methods_are_unknown()
+    {
+        var jwt = Read(await Issuer().IssueIdTokenAsync(Descriptor(), null, CancellationToken.None));
+
+        jwt.TryGetClaim("amr", out _).Should().BeFalse();
+        jwt.TryGetClaim("acr", out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("exp")]
+    [InlineData("aud")]
+    [InlineData("acr")]
+    [InlineData("authhoc_grant")]
+    public async Task A_composed_claim_cannot_overwrite_a_protocol_claim(string name)
+    {
+        var descriptor = Descriptor(claims: [new Claim(name, "forged")]) with { Amr = ["pwd"] };
+
+        var jwt = Read(await Issuer().IssueIdTokenAsync(descriptor, null, CancellationToken.None));
+        using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(jwt.EncodedPayload));
+
+        if (payload.RootElement.TryGetProperty(name, out var value))
+            value.ToString().Should().NotBe("forged");
+    }
+
+    [Fact]
+    public async Task Access_token_names_its_grant_chain()
+    {
+        var jwt = Read(await Issuer().IssueAccessTokenAsync(Descriptor() with { GrantChain = "chain-1" }, CancellationToken.None));
+
+        jwt.GetClaim("authhoc_grant").Value.Should().Be("chain-1");
     }
 
     [Fact]

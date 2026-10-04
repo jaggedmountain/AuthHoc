@@ -1,0 +1,316 @@
+{
+  "alias": "authhoc",
+  "description": "AuthHoc (local, docker-compose-local.yml)",
+  "server": {
+    "discoveryUrl": "https://authhoc.localhost:9445/.well-known/openid-configuration"
+  },
+  "client": {
+    "client_id": "suite-client-1",
+    "client_secret": "suite-secret-1-local-only-hs256-needs-32-bytes"
+  },
+  "client2": {
+    "client_id": "suite-client-2",
+    "client_secret": "suite-secret-2-local-only-hs256-needs-32-bytes"
+  },
+  "client_secret_post": {
+    "client_id": "suite-client-1",
+    "client_secret": "suite-secret-1-local-only-hs256-needs-32-bytes"
+  },
+  "browser": [
+    {
+      "match": "https://authhoc.localhost:9445/oidc/authorize*",
+      "tasks": [
+        {
+          "task": "Login",
+          "optional": true,
+          "match": "https://authhoc.localhost:9445/Login*",
+          "commands": [
+            [
+              "text",
+              "name",
+              "Username",
+              "suite",
+              "optional"
+            ],
+            [
+              "text",
+              "name",
+              "Password",
+              "suite-password-local-only",
+              "optional"
+            ],
+            [
+              "click",
+              "css",
+              "form button[type=submit]"
+            ]
+          ]
+        },
+        {
+          "task": "Verify Complete",
+          "match": "*/test/*/callback*",
+          "commands": [
+            [
+              "wait",
+              "id",
+              "submission_complete",
+              10
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "match": "https://authhoc.localhost:9445/oidc/endsession*",
+      "tasks": [
+        {
+          "task": "Signed-out page (no valid post-logout redirect)",
+          "optional": true,
+          "match": "https://authhoc.localhost:9445/Logout*",
+          "commands": [
+            [
+              "wait",
+              "xpath",
+              "//*",
+              10,
+              "signed out",
+              "update-image-placeholder-optional"
+            ]
+          ]
+        },
+        {
+          "task": "Verify Complete",
+          "optional": true,
+          "match": "*/test/*/post*"
+        }
+      ]
+    }
+  ],
+  "override": {
+    "oidcc-prompt-login": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Login",
+              "optional": true,
+              "match": "https://authhoc.localhost:9445/Login*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Sign in",
+                  "update-image-placeholder-optional"
+                ],
+                [
+                  "text",
+                  "name",
+                  "Username",
+                  "suite",
+                  "optional"
+                ],
+                [
+                  "text",
+                  "name",
+                  "Password",
+                  "suite-password-local-only",
+                  "optional"
+                ],
+                [
+                  "click",
+                  "css",
+                  "form button[type=submit]"
+                ]
+              ]
+            },
+            {
+              "task": "Verify Complete",
+              "match": "*/test/*/callback*",
+              "commands": [
+                [
+                  "wait",
+                  "id",
+                  "submission_complete",
+                  10
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-max-age-1": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Login",
+              "optional": true,
+              "match": "https://authhoc.localhost:9445/Login*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Sign in",
+                  "update-image-placeholder-optional"
+                ],
+                [
+                  "text",
+                  "name",
+                  "Username",
+                  "suite",
+                  "optional"
+                ],
+                [
+                  "text",
+                  "name",
+                  "Password",
+                  "suite-password-local-only",
+                  "optional"
+                ],
+                [
+                  "click",
+                  "css",
+                  "form button[type=submit]"
+                ]
+              ]
+            },
+            {
+              "task": "Verify Complete",
+              "match": "*/test/*/callback*",
+              "commands": [
+                [
+                  "wait",
+                  "id",
+                  "submission_complete",
+                  10
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-ensure-registered-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Expect redirect_uri error page",
+              "match": "https://authhoc.localhost:9445/Error*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-ensure-redirect-uri-in-authorization-request": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Expect redirect_uri error page",
+              "match": "https://authhoc.localhost:9445/Error*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-redirect-uri-query-added": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Expect redirect_uri error page",
+              "match": "https://authhoc.localhost:9445/Error*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-redirect-uri-query-mismatch": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Expect redirect_uri error page",
+              "match": "https://authhoc.localhost:9445/Error*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-ensure-request-object-with-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://authhoc.localhost:9445/oidc/authorize*",
+          "tasks": [
+            {
+              "task": "Expect redirect_uri error page",
+              "match": "https://authhoc.localhost:9445/Error*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

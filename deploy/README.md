@@ -184,6 +184,7 @@ example; the shape is `SeedModel` in `src/AuthHoc/Data/Seeding/SeedModel.cs`:
       "AllowedScopes": "openid profile email offline_access api.read",
       "RequirePkce": true,               // S256 always required for public clients regardless
       "SkipConsent": false,
+      "IdTokenScopes": "",               // scopes whose claims also go in the ID token — see §12
       "Durations": {                     // duration strings: 30s, 5m, 1h, 30d
         "Code": "5m", "AccessToken": "1h", "IdToken": "5m",
         "RefreshAbsolute": "30d", "RefreshSliding": "15d", "Consent": "30d"
@@ -701,7 +702,40 @@ Every user has a set of claims per client. The user's own claims live under the 
 claims about a user under its `client_id`. When a token or `userinfo` response is built for a client,
 the two are **composed**: start from the user's `__authhoc__` claims; a client claim with the same
 `type` replaces *all* user values of that type; new types are added. Only the claim types released by
-the granted scopes (resource `ClaimTypes`, plus standard `profile`/`email` types) appear in tokens.
+the granted scopes (resource `ClaimTypes`, plus the standard `profile` and `email` claims) appear in tokens.
+
+### ID token or userinfo
+
+By default the **ID token carries identity and session claims only** — `sub`, `auth_time`, `sid`, `nonce`,
+`amr`, `acr` — and scope claims such as `name` and `email` come from **`userinfo`** (and the access token).
+That is what OIDC Core §5.4 specifies when an access token is issued, which AuthHoc always does.
+
+> **Changed behaviour:** ID tokens used to include `profile` and `email` claims. A client that reads `name` or
+> `email` from the ID token must now either call `userinfo` or set `IdTokenScopes`.
+
+Two ways to put more in the ID token:
+
+- **`IdTokenScopes`** (per client, space-delimited): claims released by these scopes also go in the ID token,
+  when the scope was granted. `"profile email"` restores the old behaviour; a resource scope works too, e.g.
+  `"api.read"` puts `role` there.
+- **The `claims` request parameter** (OIDC Core §5.5): the client names individual claims for `id_token` and/or
+  `userinfo`. It can only reach claims that the client's `AllowedScopes` could release — a request can narrow
+  what the admin configured, never widen it. `essential` and `value` are accepted but don't filter or fail.
+
+`profile` releases all fourteen standard claims (`name`, `family_name`, `given_name`, `middle_name`, `nickname`,
+`preferred_username`, `profile`, `picture`, `website`, `gender`, `birthdate`, `zoneinfo`, `locale`,
+`updated_at`). Values are written with their spec types: `email_verified`/`phone_number_verified` as booleans,
+`updated_at` as epoch seconds (a stored date is converted), and standard claims always single-valued.
+
+`acr` is derived from `amr`: `urn:authhoc:acr:multi-factor` for two factors (password plus authenticator code)
+or a passkey that verified a PIN or biometric, otherwise `urn:authhoc:acr:single-factor`. `acr_values` in a
+request is voluntary, so the token reports what happened rather than refusing.
+
+### Revoked grants revoke their access tokens
+
+User access tokens name the grant chain they came from. Replaying an authorization code, or reusing a rotated
+refresh token, revokes that chain — and the bearer handler then refuses every access token issued from it, not
+only the refresh tokens. This costs one primary-key lookup per bearer request.
 
 Authorization:
 

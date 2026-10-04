@@ -13,6 +13,13 @@ public static class Constants
         public const string Name = "name";
         public const string AuthTime = "auth_time";
         public const string Amr = "amr";
+        public const string Acr = "acr";
+
+        /// <summary>
+        /// Private access-token claim: the grant chain the token was issued from. Bearer validation refuses the token
+        /// once that chain is revoked — code replay or refresh-token reuse — so stolen tokens die with the chain.
+        /// </summary>
+        public const string GrantChain = "authhoc_grant";
         public const string SessionId = "sid";
         public const string ClientId = "client_id";
         public const string Scope = "scope";

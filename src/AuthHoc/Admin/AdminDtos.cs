@@ -64,6 +64,7 @@ public sealed record ClientDto(
     string AllowedScopes,
     bool RequirePkce,
     bool SkipConsent,
+    string IdTokenScopes,
     ClientDurationsDto Durations);
 
 /// <summary>
@@ -80,7 +81,8 @@ public sealed record ClientRequest(
     string? AllowedScopes,
     bool? RequirePkce,
     bool? SkipConsent,
-    ClientDurationsDto? Durations);
+    ClientDurationsDto? Durations,
+    string? IdTokenScopes = null);
 
 public sealed record CreateSecretRequest(string? Description, DateTimeOffset? ExpiresAt);
 

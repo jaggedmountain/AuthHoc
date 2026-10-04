@@ -42,6 +42,8 @@ public sealed class SeedClient
     public string AllowedScopes { get; set; } = Constants.Scopes.OpenId;
     public bool RequirePkce { get; set; } = true;
     public bool SkipConsent { get; set; }
+    /// <summary>Space-delimited scopes whose claims also go into the ID token; see <see cref="Client.IdTokenScopes"/>.</summary>
+    public string IdTokenScopes { get; set; } = string.Empty;
     public ClientDurations Durations { get; set; } = new();
 }
 

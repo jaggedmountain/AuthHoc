@@ -19,4 +19,17 @@ public sealed record DiscoveryDocument(
     [property: JsonPropertyName("subject_types_supported")] IReadOnlyList<string> SubjectTypesSupported,
     [property: JsonPropertyName("id_token_signing_alg_values_supported")] IReadOnlyList<string> IdTokenSigningAlgValuesSupported,
     [property: JsonPropertyName("scopes_supported")] IReadOnlyList<string> ScopesSupported,
-    [property: JsonPropertyName("claims_supported")] IReadOnlyList<string> ClaimsSupported);
+    [property: JsonPropertyName("claims_supported")] IReadOnlyList<string> ClaimsSupported)
+{
+    // Stated explicitly rather than left to the spec defaults: an absent request_uri_parameter_supported means *true*
+    // (Discovery §3), which would advertise a feature the authorize endpoint refuses.
+    [JsonPropertyName("request_parameter_supported")] public bool RequestParameterSupported => false;
+    [JsonPropertyName("request_uri_parameter_supported")] public bool RequestUriParameterSupported => false;
+    [JsonPropertyName("claims_parameter_supported")] public bool ClaimsParameterSupported => true;
+
+    /// <summary>The <c>acr</c> values ID tokens report; see <see cref="Tokens.Acr"/>.</summary>
+    [JsonPropertyName("acr_values_supported")] public IReadOnlyList<string> AcrValuesSupported => Tokens.Acr.Supported;
+
+    /// <summary>RFC 9207: every authorization response, success or error, carries <c>iss</c>.</summary>
+    [JsonPropertyName("authorization_response_iss_parameter_supported")] public bool AuthorizationResponseIssParameterSupported => true;
+}

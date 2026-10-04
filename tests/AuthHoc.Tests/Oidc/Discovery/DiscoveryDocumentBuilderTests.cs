@@ -52,7 +52,9 @@ public class DiscoveryDocumentBuilderTests
         var doc = DiscoveryDocumentBuilder.Build("https://auth.example", new OidcOptions(), [api, billing]);
 
         doc.ScopesSupported.Should().Equal("openid", "profile", "email", "offline_access", "api.read", "api.write", "billing.read");
-        doc.ClaimsSupported.Should().StartWith(["sub", "name", "preferred_username", "email", "email_verified", "auth_time", "amr", "sid"]);
+        doc.ClaimsSupported.Should().StartWith(["sub", "name", "family_name", "given_name", "middle_name", "nickname",
+            "preferred_username", "profile", "picture", "website", "gender", "birthdate", "zoneinfo", "locale", "updated_at",
+            "email", "email_verified", "auth_time", "amr", "acr", "sid"]);
         doc.ClaimsSupported.Should().Contain(["role", "department", "account_id"]);
         doc.ClaimsSupported.Should().OnlyHaveUniqueItems();
     }

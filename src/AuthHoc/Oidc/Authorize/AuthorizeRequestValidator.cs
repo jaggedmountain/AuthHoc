@@ -34,6 +34,20 @@ public sealed class AuthorizeRequestValidator(AuthHocDbContext db)
         AuthorizeValidationResult Reject(string error, string description) =>
             AuthorizeValidationResult.Fail(error, description, client, redirectUri);
 
+        // Refused before anything else is read: the parameters that matter may be inside the object, so acting on
+        // what's left outside it would answer a different request. The resolved URI is registered, so redirecting the
+        // refusal there is safe even when the client put its redirect_uri inside the object.
+        if (request.RequestObject is not null)
+            return Reject("request_not_supported", "Request objects are not supported");
+        if (request.RequestUri is not null)
+            return Reject("request_uri_not_supported", "request_uri is not supported");
+
+        // OIDC Core §3.1.2.1 makes redirect_uri REQUIRED. Plain OAuth (RFC 6749 §3.1.2.3) may omit it when exactly one
+        // is registered, so the default above survives for non-openid requests only. No redirect: the client did not
+        // say where its response should go.
+        if (request.RedirectUri is null && request.Scope.HasToken(Constants.Scopes.OpenId))
+            return AuthorizeValidationResult.Fail("invalid_request", "redirect_uri is required for OpenID Connect requests");
+
         if (request.ResponseType != "code")
             return Reject("unsupported_response_type", "Only response_type=code is supported");
 
@@ -74,10 +88,16 @@ public sealed class AuthorizeRequestValidator(AuthHocDbContext db)
         if (request.MaxAge is not null && (!int.TryParse(request.MaxAge, out var maxAge) || maxAge < 0))
             return Reject("invalid_request", "max_age must be a non-negative integer");
 
+        if (!ClaimsRequest.TryParse(request.Claims, out _))
+            return Reject("invalid_request", "claims must be a JSON object of id_token and/or userinfo claim requests");
+
         return AuthorizeValidationResult.Ok(client, redirectUri);
     }
 
-    /// <summary>Exact-match against the registered list; an omitted redirect_uri is accepted only when exactly one is registered.</summary>
+    /// <summary>
+    /// Exact-match against the registered list; an omitted redirect_uri resolves only when exactly one is registered
+    /// (and <see cref="ValidateAsync"/> still refuses that for OpenID Connect requests).
+    /// </summary>
     private static string? ResolveRedirectUri(Client client, string? requested)
     {
         if (requested is null)

@@ -176,6 +176,7 @@ public static class ClientsEndpoints
         client.AllowedScopes = request.AllowedScopes is null ? defaults.AllowedScopes : ScopeTokens.Join(request.AllowedScopes.Tokens());
         client.RequirePkce = request.RequirePkce ?? defaults.RequirePkce;
         client.SkipConsent = request.SkipConsent ?? defaults.SkipConsent;
+        client.IdTokenScopes = request.IdTokenScopes is null ? defaults.IdTokenScopes : ScopeTokens.Join(request.IdTokenScopes.Tokens());
         client.Durations = durations;
     }
 
@@ -190,6 +191,7 @@ public static class ClientsEndpoints
         c.AllowedScopes,
         c.RequirePkce,
         c.SkipConsent,
+        c.IdTokenScopes,
         new ClientDurationsDto(
             c.Durations.Code,
             c.Durations.AccessToken,

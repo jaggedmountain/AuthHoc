@@ -85,13 +85,16 @@ public class CodeGrantHandlerTests : IDisposable
         access.Scope.Should().Be(grant.Scope);
         access.SessionId.Should().Be("sid-1");
         access.AuthTime.Should().Be(grant.AuthTime);
-        access.Claims.Select(c => c.Type).Should().BeEquivalentTo("role", "name", "email");
+        // Only granted claim types reach the token, even if a composer returns more (email was not granted).
+        access.Claims.Select(c => c.Type).Should().BeEquivalentTo("role", "name");
+        access.GrantChain.Should().Be(grant.Id, "bearer validation finds the chain through this");
 
         var id = _h.LastIdDescriptor();
         id.Audiences.Should().Equal(_client.Id);
         id.Nonce.Should().Be("n-1");
         id.Lifetime.Should().Be(TimeSpan.FromMinutes(5));
-        id.Claims.Select(c => c.Type).Should().Equal("name"); // profile only — email scope was not granted
+        // OIDC Core §5.4: an access token is issued, so scope claims come from userinfo, not the ID token.
+        id.Claims.Should().BeEmpty();
         await _h.Issuer.Received(1).IssueIdTokenAsync(Arg.Any<TokenDescriptor>(), "access-for-alice", Arg.Any<CancellationToken>());
     }
 
@@ -149,6 +152,21 @@ public class CodeGrantHandlerTests : IDisposable
         var refresh = _h.RefreshGrantFor(first.RefreshToken!);
         refresh.ChainId.Should().Be(grant.Id);
         refresh.RevokedAt.Should().Be(_h.Now);
+        // The root too: access tokens name it, and bearer validation refuses them once it is revoked.
+        grant.RevokedAt.Should().Be(_h.Now);
+    }
+
+    [Fact]
+    public async Task Code_grant_amr_and_claims_request_follow_the_chain_into_refresh()
+    {
+        var (_, code) = _h.AddCode(_client, configure: g => { g.Amr = "pwd otp"; g.ClaimsRequest = """{"id_token":["name"],"userinfo":[]}"""; });
+
+        var response = await _h.CodeHandler.HandleAsync(_client, Request(code), GrantsHarness.IssuerUrl, default);
+
+        var refresh = _h.RefreshGrantFor(response.RefreshToken!);
+        refresh.Amr.Should().Be("pwd otp");
+        refresh.ClaimsRequest.Should().Contain("name");
+        _h.LastIdDescriptor().Amr.Should().Equal("pwd", "otp");
     }
 
     [Fact]

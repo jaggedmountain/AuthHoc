@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using AuthHoc.Data;
 using AuthHoc.Oidc;
 using AuthHoc.Oidc.Discovery;
@@ -56,6 +57,24 @@ public class DiscoveryEndpointTests
         doc.TokenEndpoint.Should().Be($"http://{host}/oidc/token");
         doc.JwksUri.Should().Be($"http://{host}/.well-known/jwks");
         doc.ScopesSupported.Should().Contain("openid");
+    }
+
+    [Fact]
+    public async Task Request_features_are_advertised_explicitly()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+
+        // Read raw: an absent request_uri_parameter_supported means true (Discovery §3), so presence is the point.
+        using var json = JsonDocument.Parse(await client.GetStringAsync("/.well-known/openid-configuration"));
+        var root = json.RootElement;
+
+        root.GetProperty("request_parameter_supported").GetBoolean().Should().BeFalse();
+        root.GetProperty("request_uri_parameter_supported").GetBoolean().Should().BeFalse();
+        root.GetProperty("claims_parameter_supported").GetBoolean().Should().BeTrue();
+        root.GetProperty("acr_values_supported").EnumerateArray().Select(e => e.GetString())
+            .Should().Equal("urn:authhoc:acr:single-factor", "urn:authhoc:acr:multi-factor");
+        root.GetProperty("authorization_response_iss_parameter_supported").GetBoolean().Should().BeTrue();
     }
 
     [Fact]

@@ -1,0 +1,26 @@
+[
+  {
+    "test-name": "oidcc-scope-address",
+    "configuration-filename": "*suite-config.json",
+    "comment": "AuthHoc does not offer the address scope (not in scopes_supported).",
+    "variant": "*"
+  },
+  {
+    "test-name": "oidcc-scope-phone",
+    "configuration-filename": "*suite-config.json",
+    "comment": "AuthHoc does not offer the phone scope (not in scopes_supported).",
+    "variant": "*"
+  },
+  {
+    "test-name": "oidcc-scope-all",
+    "configuration-filename": "*suite-config.json",
+    "comment": "Needs address and phone as well; skipped for the same reason.",
+    "variant": "*"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "configuration-filename": "*suite-config.json",
+    "comment": "Request objects are unsupported and advertised as such (request_parameter_supported: false).",
+    "variant": "*"
+  }
+]

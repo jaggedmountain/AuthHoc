@@ -15,6 +15,20 @@ public class Grant
     public string? CodeChallengeMethod { get; set; }
     public string? SessionId { get; set; }
     public DateTimeOffset? AuthTime { get; set; }
+
+    /// <summary>
+    /// Space-delimited RFC 8176 methods the user signed in with (<c>pwd</c>, <c>otp</c>, …), captured from the session
+    /// when the grant is created. The session cookie is gone by the time the token endpoint runs; this is how the ID
+    /// token still reports <c>amr</c> and the <c>acr</c> derived from it. Copied along refresh chains.
+    /// </summary>
+    public string? Amr { get; set; }
+
+    /// <summary>
+    /// The authorization request's <c>claims</c> parameter (OIDC Core §5.5), normalized to the claim names asked for
+    /// per destination — see <see cref="Oidc.Authorize.ClaimsRequest"/>. Read again at the token endpoint (ID token)
+    /// and at userinfo, which finds it through the access token's grant chain. Copied along refresh chains.
+    /// </summary>
+    public string? ClaimsRequest { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? ConsumedAt { get; set; }

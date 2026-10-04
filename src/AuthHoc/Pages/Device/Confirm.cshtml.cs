@@ -52,6 +52,8 @@ public class DeviceConfirmModel(AuthHocDbContext db, GrantStore grants, TimeProv
         grant.UserId = User.RequiredUserId();
         grant.AuthTime = User.AuthTime() ?? now;
         grant.SessionId = User.SessionId();
+        var amr = User.Amr();
+        grant.Amr = amr.Count > 0 ? string.Join(' ', amr) : null;
         await grants.SaveAsync(ct);
 
         return RedirectToPage("Done", new { result = DeviceDoneModel.Approved });

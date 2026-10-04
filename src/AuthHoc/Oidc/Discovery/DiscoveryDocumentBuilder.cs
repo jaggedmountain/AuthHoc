@@ -12,8 +12,11 @@ public static class DiscoveryDocumentBuilder
 
     /// <summary>Claims the provider itself can populate regardless of resources (ID token / userinfo).</summary>
     public static readonly string[] StandardClaims =
-        [Constants.ClaimTypes.Subject, Constants.ClaimTypes.Name, "preferred_username", "email", "email_verified",
-         Constants.ClaimTypes.AuthTime, Constants.ClaimTypes.Amr, Constants.ClaimTypes.SessionId];
+    [
+        Constants.ClaimTypes.Subject,
+        .. Grants.ScopeResolver.StandardClaimTypes.Values.SelectMany(types => types),
+        Constants.ClaimTypes.AuthTime, Constants.ClaimTypes.Amr, Constants.ClaimTypes.Acr, Constants.ClaimTypes.SessionId,
+    ];
 
     public static DiscoveryDocument Build(string issuer, OidcOptions options, IEnumerable<Resource> resources)
     {

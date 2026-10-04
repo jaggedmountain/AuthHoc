@@ -32,7 +32,9 @@ public class ScopeResolverTests : IDisposable
         r.Audiences.Should().Equal("api", "billing");
         r.ClaimTypes.Should().BeEquivalentTo(
             "role", "department", "account",
-            "name", "given_name", "family_name", "preferred_username", "picture", "updated_at",
+            // all fourteen profile claims (OIDC Core §5.4)
+            "name", "family_name", "given_name", "middle_name", "nickname", "preferred_username", "profile",
+            "picture", "website", "gender", "birthdate", "zoneinfo", "locale", "updated_at",
             "email", "email_verified");
     }
 

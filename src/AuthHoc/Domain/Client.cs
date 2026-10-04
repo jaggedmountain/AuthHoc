@@ -17,6 +17,13 @@ public class Client
 
     public bool RequirePkce { get; set; } = true;
     public bool SkipConsent { get; set; }
+
+    /// <summary>
+    /// Space-delimited scopes whose claims also go into the ID token, not only userinfo. By default an ID token
+    /// carries identity and session claims only — OIDC Core §5.4 returns scope claims from userinfo when an access
+    /// token is issued, which here is always. Takes effect only for scopes actually granted.
+    /// </summary>
+    public string IdTokenScopes { get; set; } = string.Empty;
     public ClientDurations Durations { get; set; } = new();
 
     public bool IsPublic => Secrets.Count == 0;
