@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -33,7 +34,8 @@ public class PageRenderTests
         var html = await response.Content.ReadAsStringAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        html.Should().Contain("Auth Hoc").And.Contain("AuthHoc eagle standard").And.Contain("href=\"/Login\"").And.Contain("css/app.css");
+        html.Should().Contain("authhoc-lockup-stacked-light.svg").And.Contain("authhoc-lockup-stacked-dark.svg")
+            .And.Contain("alt=\"AuthHoc\"").And.Contain("href=\"/Login\"").And.Contain("css/app.css");
     }
 
     [Fact]
@@ -130,15 +132,26 @@ public class PageRenderTests
     }
 
     [Fact]
-    public async Task Logo_is_served_as_a_static_svg()
+    public async Task Every_brand_asset_the_page_references_is_served()
     {
         using var factory = Factory();
         using var client = Client(factory);
+        var html = await (await client.GetAsync("/")).Content.ReadAsStringAsync();
 
-        var response = await client.GetAsync("/img/logo.svg");
+        // Lifted from the rendered page rather than listed here, so renaming or dropping a
+        // file in wwwroot fails this test instead of shipping a broken image.
+        var assets = Regex.Matches(html, @"(?:src|srcset|href)=""(/(?:img/[^""]+|favicon\.[a-z]+))""")
+            .Select(m => m.Groups[1].Value).Distinct().ToList();
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("image/svg+xml");
-        (await response.Content.ReadAsStringAsync()).Should().Contain("currentColor");
+        assets.Should().Contain(["/favicon.ico", "/favicon.svg",
+            "/img/authhoc-lockup-stacked-light.svg", "/img/authhoc-lockup-stacked-dark.svg",
+            "/img/authhoc-wordmark-light.svg", "/img/authhoc-wordmark-dark.svg"]);
+        foreach (var path in assets)
+        {
+            var response = await client.GetAsync(path);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, path);
+            if (path.EndsWith(".svg"))
+                response.Content.Headers.ContentType!.MediaType.Should().Be("image/svg+xml", path);
+        }
     }
 }

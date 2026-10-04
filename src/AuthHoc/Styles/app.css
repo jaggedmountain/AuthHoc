@@ -4,7 +4,8 @@
 
 /*
   AuthHoc theme.
-  One accent (imperial red), neutral surfaces, a serif display face for the wordmark.
+  One accent (imperial red), neutral surfaces, a serif display face. The wordmark itself
+  is an outlined SVG from the brand kit, not set in CSS.
   Dark mode follows prefers-color-scheme (Tailwind v4 default for `dark:`).
 */
 @theme {
@@ -25,19 +26,6 @@
 @layer base {
   html {
     color-scheme: light dark;
-  }
-}
-
-/* "AUTH HOC" — chiseled small-caps serif with wide tracking. */
-@utility wordmark {
-  font-family: var(--font-display);
-  font-variant-caps: small-caps;
-  font-weight: 600;
-  letter-spacing: 0.3em;
-  text-indent: 0.3em; /* balances the trailing letter-spacing so the mark is optically centered */
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.7), 0 -1px 0 rgb(0 0 0 / 0.2);
-  @media (prefers-color-scheme: dark) {
-    text-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 -1px 0 rgb(255 255 255 / 0.12);
   }
 }
 
