@@ -32,7 +32,7 @@ else
                         <div class="min-w-0 flex-1">
                             <input name="label" value="@credential.Label" maxlength="128"
                                    class="field-input py-1 text-sm" aria-label="Passkey name" />
-                            <p class="mt-1 text-xs text-neutral-500">
+                            <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                                 Added @credential.CreatedAt.ToString("d MMM yyyy")
                                 @if (credential.LastUsedAt is { } used)
                                 {
@@ -48,7 +48,7 @@ else
                     </form>
                     <form method="post" asp-page-handler="Remove" class="mt-2 text-right">
                         <input type="hidden" name="id" value="@credential.Id" />
-                        <button type="submit" class="text-xs text-imperial-700 hover:underline dark:text-imperial-300"
+                        <button type="submit" class="text-xs text-danger-700 hover:underline dark:text-danger-300"
                                 @(Model.IsOnlyWayIn ? "disabled" : "")>
                             Remove
                         </button>
@@ -59,7 +59,7 @@ else
 
         @if (Model.IsOnlyWayIn)
         {
-            <p class="mt-3 text-xs text-neutral-500">
+            <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
                 This is the only way into your account, so it cannot be removed. Set a password or add another passkey first.
             </p>
         }
@@ -72,7 +72,7 @@ else
         <button type="button" id="passkey-add" class="btn-primary mt-4 w-full">Add a passkey</button>
     </form>
 
-    <p class="mt-6 text-center text-xs text-neutral-500">
+    <p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
         <a href="/Account" class="link">Back to your account</a>
     </p>
 

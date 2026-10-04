@@ -12,7 +12,7 @@
 </p>
 
 <section class="mt-8" aria-labelledby="own-claims">
-    <h2 id="own-claims" class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your claims</h2>
+    <h2 id="own-claims" class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Your claims</h2>
 
     @if (Model.OwnClaims.Count == 0)
     {
@@ -24,7 +24,7 @@
             @foreach (var claim in Model.OwnClaims)
             {
                 <li class="flex items-center gap-3 px-4 py-2.5 text-sm">
-                    <span class="w-40 shrink-0 truncate font-mono text-neutral-500" title="@claim.Type">@claim.Type</span>
+                    <span class="w-40 shrink-0 truncate font-mono text-neutral-500 dark:text-neutral-400" title="@claim.Type">@claim.Type</span>
                     <span class="min-w-0 flex-1 break-words text-neutral-900 dark:text-neutral-100">@claim.Value</span>
                     <form method="post" asp-page-handler="Remove" asp-route-id="@claim.Id" asp-route-client_id="@Model.ClientId" class="shrink-0">
                         <button type="submit" class="btn-quiet px-2 py-1 text-xs" aria-label="Remove claim @claim.Type = @claim.Value">Remove</button>
@@ -53,7 +53,7 @@
 </section>
 
 <section class="mt-10" aria-labelledby="composed-claims">
-    <h2 id="composed-claims" class="text-xs font-semibold uppercase tracking-wider text-neutral-500">As seen by an application</h2>
+    <h2 id="composed-claims" class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">As seen by an application</h2>
 
     @if (Model.Clients.Count == 0)
     {
@@ -90,7 +90,7 @@
                     @foreach (var claim in Model.Composed)
                     {
                         <li class="flex items-center gap-3 px-4 py-2.5 text-sm">
-                            <span class="w-40 shrink-0 truncate font-mono text-neutral-500" title="@claim.Type">@claim.Type</span>
+                            <span class="w-40 shrink-0 truncate font-mono text-neutral-500 dark:text-neutral-400" title="@claim.Type">@claim.Type</span>
                             <span class="min-w-0 flex-1 break-words text-neutral-900 dark:text-neutral-100">@claim.Value</span>
                         </li>
                     }

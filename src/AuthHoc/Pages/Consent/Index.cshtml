@@ -14,15 +14,15 @@
 
 @if (Model.Scopes.Count > 0)
 {
-    <h2 class="mt-6 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-500">It will be able to</h2>
+    <h2 class="mt-6 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">It will be able to</h2>
     <ul class="mt-3 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
         @foreach (var scope in Model.Scopes)
         {
             <li class="flex items-start gap-3 px-4 py-3">
-                <svg class="mt-0.5 size-5 shrink-0 text-imperial-600 dark:text-imperial-300" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+                <svg class="mt-0.5 size-5 shrink-0 text-sun-600 dark:text-sun-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
                 <div class="min-w-0">
                     <p class="text-sm text-neutral-800 dark:text-neutral-200">@scope.Description</p>
-                    <p class="mt-0.5 font-mono text-xs text-neutral-500">@scope.Name</p>
+                    <p class="mt-0.5 font-mono text-xs text-neutral-500 dark:text-neutral-400">@scope.Name</p>
                 </div>
             </li>
         }
@@ -42,6 +42,6 @@ else
     <button type="submit" asp-page-handler="Allow" class="btn-primary">Allow</button>
 </form>
 
-<p class="mt-6 text-center text-xs text-neutral-500">
+<p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
     You can revisit this choice later; consent expires on its own after a while.
 </p>

@@ -3,24 +3,71 @@
 @source "../Pages";
 
 /*
-  AuthHoc theme.
-  One accent (imperial red), neutral surfaces, a serif display face. The wordmark itself
-  is an outlined SVG from the brand kit, not set in CSS.
+  AuthHoc theme — the logo's palette.
+
+    brand    the slate of the badge's ground, bezel and wordmark   brand-700 = #2c3e50, brand-600 = #40566e (inner bezel)
+    sun      the badge's sun                                       sun-500   = #e67e22
+    neutral  Tailwind's greys retuned to the brand's slate hue     neutral-100 = #ecf0f1, the badge's sky
+    danger   errors and destructive actions only — never brand
+
+  Light mode is the badge by day: cream page, white cards, slate primary actions, sun for links, focus and
+  highlights. Dark mode puts the sun on the dark ground: it becomes the primary action, with slate text on it.
+  White text on the sun is never used (2.9:1); every text pairing here clears WCAG AA 4.5:1, and focus rings
+  and icons clear 3:1.
+
   Dark mode follows prefers-color-scheme (Tailwind v4 default for `dark:`).
 */
 @theme {
   --font-display: Georgia, "Times New Roman", Times, serif;
 
-  --color-imperial-50: oklch(0.97 0.014 22);
-  --color-imperial-100: oklch(0.93 0.032 22);
-  --color-imperial-200: oklch(0.86 0.065 22);
-  --color-imperial-300: oklch(0.76 0.11 22);
-  --color-imperial-400: oklch(0.66 0.16 24);
-  --color-imperial-500: oklch(0.56 0.19 25);
-  --color-imperial-600: oklch(0.48 0.18 26);
-  --color-imperial-700: oklch(0.41 0.16 26);
-  --color-imperial-800: oklch(0.34 0.13 26);
-  --color-imperial-900: oklch(0.28 0.10 26);
+  --color-brand-50: oklch(0.965 0.008 250);
+  --color-brand-100: oklch(0.925 0.016 250);
+  --color-brand-200: oklch(0.85 0.028 250);
+  --color-brand-300: oklch(0.74 0.040 250);
+  --color-brand-400: oklch(0.61 0.048 250);
+  --color-brand-500: oklch(0.52 0.050 251);
+  --color-brand-600: oklch(0.445 0.048 251.1);  /* #40566e */
+  --color-brand-700: oklch(0.356 0.039 249);    /* #2c3e50 */
+  --color-brand-800: oklch(0.30 0.034 249);
+  --color-brand-900: oklch(0.25 0.028 249);
+  --color-brand-950: oklch(0.19 0.022 249);
+
+  --color-sun-50: oklch(0.975 0.015 70);
+  --color-sun-100: oklch(0.95 0.035 68);
+  --color-sun-200: oklch(0.90 0.070 65);
+  --color-sun-300: oklch(0.83 0.110 62);
+  --color-sun-400: oklch(0.76 0.145 58);
+  --color-sun-500: oklch(0.696 0.160 55.5);     /* #e67e22 */
+  --color-sun-600: oklch(0.62 0.155 52);
+  --color-sun-700: oklch(0.53 0.135 50);
+  --color-sun-800: oklch(0.44 0.110 48);
+  --color-sun-900: oklch(0.37 0.090 47);
+  --color-sun-950: oklch(0.27 0.065 46);
+
+  /* Replaces Tailwind's neutral, so every existing neutral-* utility takes the brand's cool cast. 500 sits a
+     little darker than an even ramp so small muted text clears 4.5:1 on the cream page too. */
+  --color-neutral-50: oklch(0.982 0.003 249);
+  --color-neutral-100: oklch(0.952 0.004 214.3); /* #ecf0f1 */
+  --color-neutral-200: oklch(0.905 0.008 249);
+  --color-neutral-300: oklch(0.835 0.013 249);
+  --color-neutral-400: oklch(0.70 0.020 249);
+  --color-neutral-500: oklch(0.52 0.026 249);
+  --color-neutral-600: oklch(0.46 0.030 249);
+  --color-neutral-700: oklch(0.385 0.032 249);
+  --color-neutral-800: oklch(0.31 0.030 249);
+  --color-neutral-900: oklch(0.24 0.025 249);
+  --color-neutral-950: oklch(0.175 0.020 249);
+
+  --color-danger-50: oklch(0.97 0.014 22);
+  --color-danger-100: oklch(0.93 0.032 22);
+  --color-danger-200: oklch(0.86 0.065 22);
+  --color-danger-300: oklch(0.76 0.11 22);
+  --color-danger-400: oklch(0.66 0.16 24);
+  --color-danger-500: oklch(0.56 0.19 25);
+  --color-danger-600: oklch(0.48 0.18 26);
+  --color-danger-700: oklch(0.41 0.16 26);
+  --color-danger-800: oklch(0.34 0.13 26);
+  --color-danger-900: oklch(0.28 0.10 26);
 }
 
 @layer base {
@@ -39,23 +86,23 @@
 
 @utility field-input {
   @apply block w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 shadow-xs
-    placeholder:text-neutral-400 focus:border-imperial-600 focus:outline-hidden focus:ring-2 focus:ring-imperial-600/30
-    dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500
-    dark:focus:border-imperial-400 dark:focus:ring-imperial-400/30;
+    placeholder:text-neutral-500 focus:border-sun-600 focus:outline-hidden focus:ring-2 focus:ring-sun-600/30
+    dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-400
+    dark:focus:border-sun-400 dark:focus:ring-sun-400/30;
 }
 
 @utility field-error {
-  @apply mt-1.5 block text-sm text-imperial-600 dark:text-imperial-300;
+  @apply mt-1.5 block text-sm text-danger-600 dark:text-danger-300;
 }
 
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition
-    focus:outline-hidden focus-visible:ring-2 focus-visible:ring-imperial-600/40 focus-visible:ring-offset-2
+    focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sun-600 dark:focus-visible:ring-sun-400 focus-visible:ring-offset-2
     focus-visible:ring-offset-white dark:focus-visible:ring-offset-neutral-900 disabled:opacity-50;
 }
 
 @utility btn-primary {
-  @apply btn bg-imperial-600 text-white hover:bg-imperial-700 dark:bg-imperial-500 dark:hover:bg-imperial-400;
+  @apply btn bg-brand-700 text-white hover:bg-brand-600 dark:bg-sun-500 dark:text-brand-950 dark:hover:bg-sun-400;
 }
 
 @utility btn-secondary {
@@ -77,12 +124,12 @@
 }
 
 @utility badge-accent {
-  @apply badge bg-imperial-50 text-imperial-700 ring-imperial-200 dark:bg-imperial-900/40 dark:text-imperial-200 dark:ring-imperial-800;
+  @apply badge bg-sun-50 text-sun-800 ring-sun-200 dark:bg-sun-900/30 dark:text-sun-200 dark:ring-sun-800;
 }
 
 @utility alert-error {
-  @apply rounded-lg border border-imperial-200 bg-imperial-50 px-4 py-3 text-sm text-imperial-800
-    dark:border-imperial-800 dark:bg-imperial-900/30 dark:text-imperial-200;
+  @apply rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800
+    dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200;
 }
 
 @utility alert-info {
@@ -91,5 +138,5 @@
 }
 
 @utility link {
-  @apply font-medium text-imperial-700 underline-offset-4 hover:underline dark:text-imperial-300;
+  @apply font-medium text-sun-700 underline-offset-4 hover:underline dark:text-sun-400;
 }

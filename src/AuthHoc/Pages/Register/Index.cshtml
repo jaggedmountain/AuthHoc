@@ -45,7 +45,7 @@ else
             Invitation code
             @if (!Model.InvitationRequired)
             {
-                <span class="font-normal text-neutral-500">(optional)</span>
+                <span class="font-normal text-neutral-500 dark:text-neutral-400">(optional)</span>
             }
         </label>
         <input asp-for="Invite" class="field-input font-mono text-sm" autocomplete="off" spellcheck="false"
@@ -56,6 +56,6 @@ else
     <button type="submit" class="btn-primary w-full">Create account</button>
 </form>
 
-<p class="mt-6 text-center text-xs text-neutral-500">
+<p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
     Already have an account? <a href="/Login" class="link">Sign in</a>
 </p>
