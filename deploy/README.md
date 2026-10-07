@@ -254,10 +254,10 @@ out of the pipeline entirely, mount it for AuthHoc too and use `FromFile`.
 **Rotating without downtime.** Seed the new secret alongside the old one — the list allows several — with
 an `ExpiresAt` on the old. Deploy the clients with the new secret; remove the old entry once they're all on it.
 
-**The seed owns the clients it declares.** Every start re-applies the seed's definition of a client, so the
-Admin API refuses to change one (409, with `"seedManaged": true` on the client) rather than accept an edit
-the next restart would undo. Change it in the seed and redeploy. A client the seed stops declaring is
-handed over to the Admin API on the next start.
+**The seed owns the clients and resources it declares.** Every start re-applies the seed's definition, so the
+Admin API refuses to change one (409, with `"seedManaged": true` on the client or resource) rather than
+accept an edit the next restart would undo. Change it in the seed and redeploy. One the seed stops declaring
+is handed over to the Admin API on the next start.
 
 **Several replicas: seed once.** Nothing stops replicas seeding at the same moment. Run the seed as a
 one-off — `Database__InitOnly=true` as a pipeline step or init container, with the full seed — and start

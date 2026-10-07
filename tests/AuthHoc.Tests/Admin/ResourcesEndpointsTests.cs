@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using AuthHoc.Admin;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthHoc.Tests.Admin;
 
@@ -137,5 +138,36 @@ public class ResourcesEndpointsTests
         (await client.DeleteAsync($"{Resources}/api")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await client.GetAsync($"{Resources}/api")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.DeleteAsync($"{Resources}/api")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Seed_managed_resource_is_marked_and_refuses_changes_with_409()
+    {
+        using var factory = AdminTestHost.CreateFactory();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthHoc.Data.AuthHocDbContext>();
+            var resource = Builders.AResource().WithId("seeded").Build();
+            resource.SeedManaged = true;
+            db.Resources.Add(resource);
+            await db.SaveChangesAsync();
+        }
+        using var client = factory.AdminClient();
+
+        (await (await client.GetAsync($"{Resources}/seeded")).ReadAsync<ResourceDto>()).SeedManaged.Should().BeTrue();
+
+        var attempts = new[]
+        {
+            await client.PutAsJsonAsync($"{Resources}/seeded", new { id = "seeded", name = "Renamed" }),
+            await client.DeleteAsync($"{Resources}/seeded"),
+        };
+
+        foreach (var response in attempts)
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await response.Content.ReadAsStringAsync()).Should().Contain("seed configuration");
+        }
+
+        (await (await client.GetAsync($"{Resources}/seeded")).ReadAsync<ResourceDto>()).Name.Should().NotBe("Renamed");
     }
 }

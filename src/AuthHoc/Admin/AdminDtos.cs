@@ -94,7 +94,7 @@ public sealed record SecretCreatedResponse(int Index, string Secret);
 
 public sealed record ScopeDto(string? Name, string? Description, string? ClaimTypes);
 
-public sealed record ResourceDto(string Id, string Name, IReadOnlyList<ScopeDto> Scopes);
+public sealed record ResourceDto(string Id, string Name, bool SeedManaged, IReadOnlyList<ScopeDto> Scopes);
 
 /// <summary>Body for POST (Id required) and PUT (Id optional, must match the route when present).</summary>
 public sealed record ResourceRequest(string? Id, string? Name, List<ScopeDto>? Scopes);

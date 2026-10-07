@@ -363,6 +363,42 @@ public class SeedImporterTests
     private const string Owned = "owned-secret-0123456789-abcdefghijklm";
 
     [Fact]
+    public async Task Seeded_resources_are_owned_by_the_seed()
+    {
+        await Import(new SeedModel { Resources = [new Resource { Id = "api" }] });
+
+        using var db = Db();
+        (await db.Resources.SingleAsync(r => r.Id == "api")).SeedManaged.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_resource_the_seed_stops_declaring_is_handed_to_the_admin_api()
+    {
+        await Import(new SeedModel { Resources = [new Resource { Id = "api" }, new Resource { Id = "billing" }] });
+
+        await Import(new SeedModel { Resources = [new Resource { Id = "api" }] });
+
+        using var db = Db();
+        (await db.Resources.SingleAsync(r => r.Id == "api")).SeedManaged.Should().BeTrue();
+        (await db.Resources.SingleAsync(r => r.Id == "billing")).SeedManaged.Should().BeFalse("the seed no longer declares it");
+    }
+
+    [Fact]
+    public async Task Resources_created_through_the_admin_api_are_never_claimed()
+    {
+        using (var db = Db())
+        {
+            db.Resources.Add(Builders.AResource().WithId("hand-made").Build());
+            await db.SaveChangesAsync();
+        }
+
+        await Import(new SeedModel { Resources = [new Resource { Id = "api" }] });
+
+        using var check = Db();
+        (await check.Resources.SingleAsync(r => r.Id == "hand-made")).SeedManaged.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Seeded_clients_are_owned_by_the_seed()
     {
         await Import(new SeedModel { Clients = [new SeedClient { Id = "owned", Secrets = [Owned] }] });

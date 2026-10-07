@@ -72,6 +72,8 @@ public static class ResourcesEndpoints
         var resource = await db.Resources.FirstOrDefaultAsync(r => r.Id == id, ct);
         if (resource is null)
             return TypedResults.NotFound();
+        if (resource.SeedManaged)
+            return SeedOwned(resource);
 
         Apply(resource, request, scopes);
         await db.SaveChangesAsync(ct);
@@ -83,6 +85,8 @@ public static class ResourcesEndpoints
         var resource = await db.Resources.FirstOrDefaultAsync(r => r.Id == id, ct);
         if (resource is null)
             return TypedResults.NotFound();
+        if (resource.SeedManaged)
+            return SeedOwned(resource);
 
         db.Resources.Remove(resource);
         await db.SaveChangesAsync(ct);
@@ -125,9 +129,21 @@ public static class ResourcesEndpoints
         resource.Scopes = scopes;
     }
 
+    /// <summary>
+    /// The seed re-applies a resource's whole definition on every start, so an edit here would be silently undone at
+    /// the next restart. Refused instead, saying where the change belongs.
+    /// </summary>
+    private static IResult SeedOwned(Resource resource) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Managed by the seed",
+            detail: $"Resource '{resource.Id}' is declared in the seed configuration, which owns it. Change it there " +
+                    "and redeploy; to manage it here instead, remove it from the seed.");
+
     private static ResourceDto ToDto(Resource r) => new(
         r.Id,
         r.Name,
+        r.SeedManaged,
         r.Scopes.Select(s => new ScopeDto(s.Name, s.Description, s.ClaimTypes)).ToList());
 
     private static IResult Conflict(string detail) =>

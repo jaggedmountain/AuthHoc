@@ -292,6 +292,9 @@ namespace AuthHoc.Data.Migrations.SqlServer
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("SeedManaged")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
 
                     b.ToTable("Resources");

@@ -52,6 +52,7 @@ public sealed class SeedImporter(
 
         foreach (var seedResource in seed.Resources)
             await UpsertResourceAsync(seedResource, cancellationToken);
+        await ReleaseUndeclaredResourcesAsync(seed, cancellationToken);
 
         await UpsertClaimsAsync(seed.Claims, users, cancellationToken);
 
@@ -187,6 +188,18 @@ public sealed class SeedImporter(
     /// The seed owns exactly the clients it declares. One it used to declare and no longer does is handed over to the
     /// Admin API, rather than staying locked against edits nothing will ever re-apply.
     /// </summary>
+    /// <inheritdoc cref="ReleaseUndeclaredClientsAsync"/>
+    private async Task ReleaseUndeclaredResourcesAsync(SeedModel seed, CancellationToken ct)
+    {
+        var declared = seed.Resources.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var released = await db.Resources.Where(r => r.SeedManaged).ToListAsync(ct);
+        foreach (var resource in released.Where(r => !declared.Contains(r.Id)))
+        {
+            resource.SeedManaged = false;
+            logger.LogInformation("Resource {ResourceId} is no longer in the seed; it is now managed through the Admin API.", resource.Id);
+        }
+    }
+
     private async Task ReleaseUndeclaredClientsAsync(SeedModel seed, CancellationToken ct)
     {
         var declared = seed.Clients.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
@@ -222,6 +235,7 @@ public sealed class SeedImporter(
         }
 
         resource.Name = seed.Name ?? string.Empty;
+        resource.SeedManaged = true;
         resource.Scopes = seed.Scopes
             .Select(s => new Scope { Name = s.Name, Description = s.Description, ClaimTypes = s.ClaimTypes ?? string.Empty })
             .ToList();
