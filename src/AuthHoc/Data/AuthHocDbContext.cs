@@ -19,6 +19,7 @@ public class AuthHocDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
     public DbSet<PasskeyCredential> PasskeyCredentials => Set<PasskeyCredential>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
+    public DbSet<Session> Sessions => Set<Session>();
 
     /// <summary>Data Protection's own key ring, wrapped by the data-at-rest key. See <see cref="Security.DataAtRestXmlEncryptor"/>.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();

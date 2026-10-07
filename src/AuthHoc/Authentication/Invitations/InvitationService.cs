@@ -25,6 +25,7 @@ public sealed class InvitationService(AuthHocDbContext db, TimeProvider time)
 {
     public const int TokenBytes = 32;
     public const int MaxLabelLength = 256;
+    public const int MaxUses = 1000;
 
     /// <summary>Creates an invitation and returns the token once. Caller saves.</summary>
     public IssuedInvitation Issue(int uses, DateTimeOffset? expiresAt, string? label, string? createdByUserId)

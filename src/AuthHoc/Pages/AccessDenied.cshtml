@@ -1,0 +1,12 @@
+@page
+@model AccessDeniedModel
+@{
+    ViewData["Title"] = "Access denied";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Access denied</h1>
+<p class="mt-2 text-neutral-600 dark:text-neutral-400">Your account doesn't have access to that page.</p>
+<div class="mt-6">
+    <a href="/Account" class="btn-secondary w-full">Back to your account</a>
+</div>

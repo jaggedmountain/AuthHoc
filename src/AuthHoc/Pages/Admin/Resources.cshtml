@@ -1,0 +1,38 @@
+@page
+@model AdminResourcesModel
+@{
+    ViewData["Title"] = "Resources";
+}
+<h1 class="text-xl font-semibold">Resources</h1>
+<div class="mt-4"><partial name="_AdminNav" /></div>
+
+@if (Model.Resources.Count == 0)
+{
+    <p class="mt-6 text-sm text-neutral-600 dark:text-neutral-400">No resources yet.</p>
+}
+else
+{
+    <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <tr><th class="py-2 pr-4">Resource (audience)</th><th class="py-2 pr-4">Scope</th><th class="py-2 pr-4">Releases claims</th><th class="py-2">Description</th></tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+            @foreach (var r in Model.Resources)
+            {
+                var first = true;
+                @foreach (var scope in r.Scopes.DefaultIfEmpty())
+                {
+                    <tr class="align-top">
+                        <td class="py-2 pr-4">@if (first) { <p class="font-mono font-medium">@r.Id</p><p class="text-xs text-neutral-500 dark:text-neutral-400">@r.Name</p> }</td>
+                        <td class="py-2 pr-4 font-mono text-xs">@(scope?.Name ?? "—")</td>
+                        <td class="py-2 pr-4 font-mono text-xs">@scope?.ClaimTypes</td>
+                        <td class="py-2 text-xs text-neutral-600 dark:text-neutral-400">@scope?.Description</td>
+                    </tr>
+                    first = false;
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+}

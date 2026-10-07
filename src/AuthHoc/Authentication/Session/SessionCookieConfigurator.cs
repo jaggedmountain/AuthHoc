@@ -31,6 +31,7 @@ public sealed class SessionCookieConfigurator(AuthenticationOptions authenticati
         options.TimeProvider = time;
         options.LoginPath = "/Login";
         options.LogoutPath = "/Logout";
+        options.AccessDeniedPath = "/AccessDenied";
         options.SlidingExpiration = true;
         options.ExpireTimeSpan = TimeSpan.FromMinutes(authentication.CookieLifetimeMinutes);
         options.Cookie.Name = CookieName;
@@ -41,7 +42,24 @@ public sealed class SessionCookieConfigurator(AuthenticationOptions authenticati
         options.Events.OnRedirectToLogin = ctx => StatusOrRedirect(ctx, StatusCodes.Status401Unauthorized);
         options.Events.OnRedirectToAccessDenied = ctx => StatusOrRedirect(ctx, StatusCodes.Status403Forbidden);
         options.Events.OnValidatePrincipal = RejectUnusableAccounts;
+        options.Events.OnSignedIn = ctx =>
+            Recorder(ctx.HttpContext).StartedAsync(ctx.HttpContext, ctx.Principal!, ctx.HttpContext.RequestAborted);
+        options.Events.OnSigningOut = RecordSignOut;
     }
+
+    private static SessionRecorder Recorder(HttpContext http) => http.RequestServices.GetRequiredService<SessionRecorder>();
+
+    /// <summary>
+    /// Signing out names no principal, so the session is taken from <c>HttpContext.User</c>, which the
+    /// authentication middleware has set on every sign-out path (logout page, end-session, authorize).
+    /// Deliberately never re-authenticates the cookie here: during validation that would re-enter
+    /// <see cref="RejectUnusableAccounts"/>, whose sign-out lands back here — an endless loop. That path records
+    /// the end itself before signing out.
+    /// </summary>
+    private static Task RecordSignOut(CookieSigningOutContext ctx) =>
+        ctx.HttpContext.User.FindFirst(Constants.ClaimTypes.SessionId) is null
+            ? Task.CompletedTask
+            : Recorder(ctx.HttpContext).EndedAsync(ctx.HttpContext.User, ctx.HttpContext.RequestAborted);
 
     /// <summary>
     /// Re-reads the account on every request carrying a session: disabling or deleting a user — or switching on
@@ -64,7 +82,17 @@ public sealed class SessionCookieConfigurator(AuthenticationOptions authenticati
         var singleFactor = options.RequireTotp &&
                            !SecondFactor.Satisfied(ctx.Principal!.FindAll(Constants.ClaimTypes.Amr).Select(c => c.Value));
 
+        var recorder = Recorder(ctx.HttpContext);
         if (status is null || status == UserStatus.Disabled || singleFactor)
+        {
+            await recorder.EndedAsync(ctx.Principal!, ctx.HttpContext.RequestAborted);
+            ctx.RejectPrincipal();
+            await ctx.HttpContext.SignOutAsync(AuthHocSchemes.Cookie);
+            return;
+        }
+
+        // Keeps the session's last-seen time current; an ended session's cookie is refused.
+        if (!await recorder.SeenAsync(ctx.Principal!, ctx.HttpContext.RequestAborted))
         {
             ctx.RejectPrincipal();
             await ctx.HttpContext.SignOutAsync(AuthHocSchemes.Cookie);

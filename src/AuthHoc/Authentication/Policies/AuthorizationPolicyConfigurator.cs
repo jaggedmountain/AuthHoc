@@ -24,6 +24,11 @@ public sealed class AuthorizationPolicyConfigurator(AdminOptions admin, Certific
             .RequireAuthenticatedUser()
             .RequireAssertion(ctx => AdminAccess.IsAdmin(ctx.User, admin.Scope)));
 
+        options.AddPolicy(AuthHocPolicies.AdminPages, p => p
+            .AddAuthenticationSchemes(session)
+            .RequireAuthenticatedUser()
+            .RequireAssertion(ctx => AdminAccess.IsAdmin(ctx.User, admin.Scope)));
+
         options.AddPolicy(AuthHocPolicies.ClientApi, p => p
             .AddAuthenticationSchemes(AuthHocSchemes.Bearer)
             .RequireAuthenticatedUser()

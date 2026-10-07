@@ -26,6 +26,10 @@
                 @if (signedIn)
                 {
                     <div class="flex items-center gap-1 text-sm">
+                        @if (User.IsInRole(AuthHoc.Domain.Constants.AdminRole))
+                        {
+                            <a href="/Admin" class="btn-quiet px-3 py-1.5">Admin</a>
+                        }
                         <a href="/Account" class="btn-quiet px-3 py-1.5">@User.Identity!.Name</a>
                         <a href="/Logout" class="btn-quiet px-3 py-1.5">Sign out</a>
                     </div>

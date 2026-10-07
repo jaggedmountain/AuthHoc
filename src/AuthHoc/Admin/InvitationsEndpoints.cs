@@ -13,7 +13,6 @@ namespace AuthHoc.Admin;
 /// </summary>
 public static class InvitationsEndpoints
 {
-    private const int MaxUses = 1000;
 
     public static RouteGroupBuilder Map(RouteGroupBuilder admin)
     {
@@ -60,8 +59,8 @@ public static class InvitationsEndpoints
         var uses = request?.Uses ?? 1;
         var v = new AdminValidation();
 
-        if (uses is < 1 or > MaxUses)
-            v.Add("uses", $"uses must be between 1 and {MaxUses}.");
+        if (uses is < 1 or > InvitationService.MaxUses)
+            v.Add("uses", $"uses must be between 1 and {InvitationService.MaxUses}.");
         if (request?.ExpiresAt is { } expires && expires <= time.GetUtcNow())
             v.Add("expiresAt", "expiresAt must be in the future.");
         v.RequireMaxLength("label", request?.Label, InvitationService.MaxLabelLength);

@@ -1,0 +1,15 @@
+@{
+    var current = ViewContext.RouteData.Values["page"] as string;
+    (string Page, string Label)[] links =
+    [
+        ("/Admin/Index", "Overview"), ("/Admin/Clients", "Clients"), ("/Admin/Resources", "Resources"),
+        ("/Admin/Grants", "Grants"), ("/Admin/Sessions", "Sessions"), ("/Admin/Invitations", "Invitations"),
+    ];
+}
+<nav class="-mx-1 flex flex-wrap gap-1 border-b border-neutral-200 pb-3 text-sm dark:border-neutral-800" aria-label="Administration">
+    @foreach (var (target, label) in links)
+    {
+        <a asp-page="@target" class="@(current == target ? "btn-quiet bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100" : "btn-quiet") px-3 py-1.5"
+           aria-current="@(current == target ? "page" : null)">@label</a>
+    }
+</nav>

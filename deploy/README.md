@@ -714,6 +714,28 @@ A registered account keeps the `invitationId` it used, so you can see which invi
 
 ---
 
+## 10a. The admin pages
+
+Users with the `admin` role get an **Admin** link in the header, leading to `/Admin`:
+
+| Page | Shows |
+|---|---|
+| Overview | Counts for each area, and how many accounts are awaiting review |
+| Clients | Every client: grants, scopes, ID-token scopes, live secrets, redirect URIs; badges for public, seed-managed, skips consent |
+| Resources | Each resource (token audience) and the claims each of its scopes releases |
+| Grants | Live grants — codes, refresh tokens, consents, device requests not yet spent, revoked or expired; newest 200 |
+| Sessions | Who is signed in: methods used, when they signed in, last seen, IP and browser; your own marked "you" |
+| Invitations | Every invitation and its state, and a form to generate one — the link and code are shown once |
+
+The pages are read-only apart from generating invitations. Approving accounts, revoking grants and managing
+clients stay with the Admin API (§2). Anyone else signed in gets an access-denied page; anyone not signed in
+is sent to sign in.
+
+**Sessions are recorded.** A session is still just the signed cookie, but each sign-in now also writes a row
+— whichever way the user signed in — that sign-out marks ended. Last-seen is updated at most every five
+minutes rather than on every request. A cookie whose session was ended is refused even if it survives
+somewhere. Rows are deleted seven days after they stop mattering: ended, or idle past the cookie lifetime.
+
 ## 11. Device flow
 
 For input-constrained clients — a TV app, a CLI, anything without a browser. RFC 8628. The device gets two

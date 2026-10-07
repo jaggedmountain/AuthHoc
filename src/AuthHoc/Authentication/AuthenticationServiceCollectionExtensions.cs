@@ -38,6 +38,8 @@ public static class AuthenticationServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddSingleton<PasswordPolicy>();
         services.AddScoped<IPasswordSignIn, PasswordSignIn>();
+        services.AddScoped<SessionRecorder>();
+        services.AddHostedService<SessionHousekeeping>();
 
         services.AddSingleton<TotpSecretProtector>();
         services.AddScoped<ITotpService, TotpService>();

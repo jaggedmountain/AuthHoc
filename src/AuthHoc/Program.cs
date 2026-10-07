@@ -23,7 +23,7 @@ builder.Services.AddAuthHocAuthentication(settings.Authentication);
 builder.Services.AddOidc(settings.Oidc);
 builder.Services.AddClaims();
 builder.Services.AddAdmin(settings.Admin);
-builder.Services.AddRazorPages();
+builder.Services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/Admin", AuthHoc.Abstractions.AuthHocPolicies.AdminPages));
 
 if (settings.Proxy.UseForwardedHeaders)
 {

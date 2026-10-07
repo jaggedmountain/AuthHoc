@@ -1,0 +1,34 @@
+@page
+@model AdminGrantsModel
+@{
+    ViewData["Title"] = "Grants";
+}
+<h1 class="text-xl font-semibold">Grants</h1>
+<div class="mt-4"><partial name="_AdminNav" /></div>
+<p class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+    @Model.Total live — not yet spent, revoked or expired.@(Model.Total > Model.Grants.Count ? $" Showing the newest {Model.Grants.Count}." : "")
+</p>
+
+@if (Model.Grants.Count > 0)
+{
+    <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <tr><th class="py-2 pr-4">Kind</th><th class="py-2 pr-4">User</th><th class="py-2 pr-4">Client</th><th class="py-2 pr-4">Scope</th><th class="py-2 pr-4">Created</th><th class="py-2">Expires</th></tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+            @foreach (var g in Model.Grants)
+            {
+                <tr class="align-top">
+                    <td class="py-2 pr-4">@AdminGrantsModel.Describe(g)</td>
+                    <td class="py-2 pr-4">@(g.UserId is null ? "—" : Model.Usernames.GetValueOrDefault(g.UserId, g.UserId))</td>
+                    <td class="py-2 pr-4 font-mono text-xs">@g.ClientId</td>
+                    <td class="py-2 pr-4 font-mono text-xs">@g.Scope</td>
+                    <td class="py-2 pr-4 text-xs" title="@AdminFormat.When(g.CreatedAt)">@AdminFormat.Ago(g.CreatedAt, Model.Now)</td>
+                    <td class="py-2 text-xs">@AdminFormat.When(g.ExpiresAt)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

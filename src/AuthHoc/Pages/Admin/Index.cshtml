@@ -1,0 +1,31 @@
+@page
+@model AdminIndexModel
+@{
+    ViewData["Title"] = "Administration";
+    (string Page, string Label, int Count, string Hint)[] cards =
+    [
+        ("/Admin/Clients", "Clients", Model.Clients, "Registered applications"),
+        ("/Admin/Resources", "Resources", Model.Resources, "APIs and their scopes"),
+        ("/Admin/Grants", "Live grants", Model.LiveGrants, "Codes, refresh tokens, consents, device requests"),
+        ("/Admin/Sessions", "Active sessions", Model.ActiveSessions, "Signed in right now"),
+        ("/Admin/Invitations", "Open invitations", Model.OpenInvitations, "Unspent, unexpired, unrevoked"),
+    ];
+}
+<h1 class="text-xl font-semibold">Administration</h1>
+<div class="mt-4"><partial name="_AdminNav" /></div>
+
+<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    @foreach (var card in cards)
+    {
+        <a asp-page="@card.Page" class="block rounded-xl p-4 ring-1 ring-neutral-200 transition hover:ring-sun-500 dark:ring-neutral-800 dark:hover:ring-sun-400">
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">@card.Label</p>
+            <p class="mt-1 text-3xl font-semibold">@card.Count</p>
+            <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">@card.Hint</p>
+        </a>
+    }
+</div>
+
+@if (Model.AwaitingReview > 0)
+{
+    <p class="alert-info mt-6">@Model.AwaitingReview account(s) awaiting review — approve or reject them through the Admin API (<code>/api/admin/review</code>).</p>
+}

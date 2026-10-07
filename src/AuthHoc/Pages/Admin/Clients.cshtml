@@ -1,0 +1,47 @@
+@page
+@model AdminClientsModel
+@{
+    ViewData["Title"] = "Clients";
+}
+<h1 class="text-xl font-semibold">Clients</h1>
+<div class="mt-4"><partial name="_AdminNav" /></div>
+
+@if (Model.Clients.Count == 0)
+{
+    <p class="mt-6 text-sm text-neutral-600 dark:text-neutral-400">No clients yet.</p>
+}
+else
+{
+    <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <tr><th class="py-2 pr-4">Client</th><th class="py-2 pr-4">Grants</th><th class="py-2 pr-4">Scopes</th><th class="py-2 pr-4">Secrets</th><th class="py-2">Redirects</th></tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+            @foreach (var c in Model.Clients)
+            {
+                var live = c.Secrets.Count(s => s.ExpiresAt is null || s.ExpiresAt > Model.Now);
+                <tr class="align-top">
+                    <td class="py-3 pr-4">
+                        <p class="font-mono font-medium">@c.Id</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">@c.Name</p>
+                        <p class="mt-1 flex flex-wrap gap-1">
+                            @if (!c.Enabled) { <span class="badge-neutral">disabled</span> }
+                            <span class="badge-neutral">@(c.IsPublic ? "public" : "confidential")</span>
+                            @if (c.SeedManaged) { <span class="badge-accent" title="Declared in the seed configuration; change it there">seed</span> }
+                            @if (c.SkipConsent) { <span class="badge-neutral">skips consent</span> }
+                        </p>
+                    </td>
+                    <td class="py-3 pr-4 font-mono text-xs">@c.AllowedGrants</td>
+                    <td class="py-3 pr-4 font-mono text-xs">
+                        @c.AllowedScopes
+                        @if (!string.IsNullOrEmpty(c.IdTokenScopes)) { <p class="mt-1 text-neutral-500 dark:text-neutral-400">in ID token: @c.IdTokenScopes</p> }
+                    </td>
+                    <td class="py-3 pr-4 text-xs">@(c.IsPublic ? "—" : $"{live} live of {c.Secrets.Count}")</td>
+                    <td class="py-3 font-mono text-xs break-all">@foreach (var uri in c.RedirectUris) { <p>@uri</p> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

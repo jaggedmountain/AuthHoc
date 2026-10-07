@@ -1,0 +1,39 @@
+@page
+@model AdminSessionsModel
+@{
+    ViewData["Title"] = "Sessions";
+}
+<h1 class="text-xl font-semibold">Sessions</h1>
+<div class="mt-4"><partial name="_AdminNav" /></div>
+<p class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+    @Model.Total active — signed in and used within the session lifetime.@(Model.Total > Model.Sessions.Count ? $" Showing the most recent {Model.Sessions.Count}." : "")
+</p>
+
+@if (Model.Sessions.Count > 0)
+{
+    <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <tr><th class="py-2 pr-4">User</th><th class="py-2 pr-4">Signed in with</th><th class="py-2 pr-4">Started</th><th class="py-2 pr-4">Last seen</th><th class="py-2">From</th></tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+            @foreach (var s in Model.Sessions)
+            {
+                <tr class="align-top">
+                    <td class="py-2 pr-4">
+                        @Model.Usernames.GetValueOrDefault(s.UserId, s.UserId)
+                        @if (s.Id == Model.CurrentSessionId) { <span class="badge-accent ml-1">you</span> }
+                    </td>
+                    <td class="py-2 pr-4 text-xs">@AdminSessionsModel.DescribeAmr(s.Amr)</td>
+                    <td class="py-2 pr-4 text-xs" title="@AdminFormat.When(s.CreatedAt)">@AdminFormat.Ago(s.CreatedAt, Model.Now)</td>
+                    <td class="py-2 pr-4 text-xs" title="@AdminFormat.When(s.LastSeenAt)">@AdminFormat.Ago(s.LastSeenAt, Model.Now)</td>
+                    <td class="py-2 text-xs">
+                        <p class="font-mono">@(s.RemoteIp ?? "—")</p>
+                        <p class="max-w-xs truncate text-neutral-500 dark:text-neutral-400" title="@s.UserAgent">@s.UserAgent</p>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
