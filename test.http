@@ -1,0 +1,309 @@
+# AuthHoc endpoints, for the REST Client extension (humao.rest-client).
+#
+# 1. Terminal > Run Task… > "AuthHoc: run (seed.example.json)"  — serves http://localhost:5000
+# 2. Click "Send Request" above each request, top to bottom. Named requests (# @name) feed later ones.
+#
+# Everything is seeded from src/AuthHoc/seed.example.json and held in memory: restarting the task resets it.
+# Only §4 needs a browser — once, to approve a device code. Everything else is plain HTTP.
+
+@base = http://localhost:5000
+@oidc = {{base}}/oidc
+
+
+###############################################################################################################
+# 1. Discovery
+###############################################################################################################
+
+### Provider metadata
+GET {{base}}/.well-known/openid-configuration
+
+### Signing keys
+GET {{base}}/.well-known/jwks
+
+
+###############################################################################################################
+# 2. Client credentials — svc-client, a confidential service client
+###############################################################################################################
+
+### Token (client_secret_basic — REST Client base64-encodes "id:secret")
+# @name svcToken
+POST {{oidc}}/token
+Authorization: Basic svc-client:svc-secret
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=api.read api.write
+
+### Same, with client_secret_post
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=api.read&client_id=svc-client&client_secret=svc-secret
+
+### ✗ Wrong secret → 401 invalid_client, with WWW-Authenticate
+POST {{oidc}}/token
+Authorization: Basic svc-client:not-the-secret
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+
+### ✗ Scope beyond what the client is allowed → 400 invalid_scope
+POST {{oidc}}/token
+Authorization: Basic svc-client:svc-secret
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=api.read authhoc.admin
+
+### ✗ Grant the client isn't allowed → 400 unauthorized_client
+POST {{oidc}}/token
+Authorization: Basic svc-client:svc-secret
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&refresh_token=anything
+
+
+###############################################################################################################
+# 3. Claims API — a client keeps its own claims about a user (here svc-client about alice)
+#    {userId} accepts a username as well as an id.
+###############################################################################################################
+
+### List svc-client's claims about alice
+GET {{base}}/api/clients/svc-client/users/alice/claims
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+
+### Replace the whole set
+PUT {{base}}/api/clients/svc-client/users/alice/claims
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+Content-Type: application/json
+
+[
+  { "type": "role", "value": "editor" },
+  { "type": "department", "value": "research" }
+]
+
+### Add (duplicates are ignored)
+PATCH {{base}}/api/clients/svc-client/users/alice/claims
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+Content-Type: application/json
+
+[
+  { "type": "role", "value": "reviewer" },
+  { "type": "role", "value": "editor" }
+]
+
+### Remove one value of a type
+DELETE {{base}}/api/clients/svc-client/users/alice/claims/role?value=reviewer
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+
+### Remove every value of a type
+DELETE {{base}}/api/clients/svc-client/users/alice/claims/department
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+
+### ✗ Another client's claims → 403
+GET {{base}}/api/clients/spa/users/alice/claims
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+
+### ✗ No token → 401
+GET {{base}}/api/clients/svc-client/users/alice/claims
+
+
+###############################################################################################################
+# 4. A user's tokens, via the device flow — tv, a public client
+#    The one browser step: open verification_uri_complete from the first response, sign in as
+#    alice / alice-password-change-me, and press Allow. Then carry on.
+###############################################################################################################
+
+### Start: returns user_code and verification_uri_complete
+# @name device
+POST {{oidc}}/device_authorization
+Content-Type: application/x-www-form-urlencoded
+
+client_id=tv&scope=openid profile email offline_access api.read
+
+### Poll before approving → 400 authorization_pending (approve in the browser, then send the next request)
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=tv&device_code={{device.response.body.$.device_code}}
+
+### After approving: access, ID and refresh tokens.
+### Polling again within `interval` (5s) of the previous poll gets 400 slow_down (RFC 8628) — just send it again.
+# @name userToken
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=tv&device_code={{device.response.body.$.device_code}}
+
+### Userinfo — profile and email claims live here, not in the ID token (tv has no IdTokenScopes)
+GET {{oidc}}/userinfo
+Authorization: Bearer {{userToken.response.body.$.access_token}}
+
+### Userinfo with the token in a form body (RFC 6750 §2.2)
+POST {{oidc}}/userinfo
+Content-Type: application/x-www-form-urlencoded
+
+access_token={{userToken.response.body.$.access_token}}
+
+### ✗ Token in header and body at once → 401
+POST {{oidc}}/userinfo
+Authorization: Bearer {{userToken.response.body.$.access_token}}
+Content-Type: application/x-www-form-urlencoded
+
+access_token={{userToken.response.body.$.access_token}}
+
+### alice's own claims (the user-owned set, same Claims API shape)
+GET {{base}}/api/me/claims
+Authorization: Bearer {{userToken.response.body.$.access_token}}
+
+### Add one of her own
+PATCH {{base}}/api/me/claims
+Authorization: Bearer {{userToken.response.body.$.access_token}}
+Content-Type: application/json
+
+[ { "type": "nickname", "value": "Al" } ]
+
+### What svc-client would see: her claims composed with svc-client's (from §3)
+GET {{base}}/api/me/claims/composed?client_id=svc-client
+Authorization: Bearer {{userToken.response.body.$.access_token}}
+
+### Refresh — rotates: a new refresh token comes back, the old one is spent
+# @name refreshed
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&client_id=tv&refresh_token={{userToken.response.body.$.refresh_token}}
+
+### ✗ Reuse the spent refresh token → 400 invalid_grant, and the whole chain is revoked as stolen
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&client_id=tv&refresh_token={{userToken.response.body.$.refresh_token}}
+
+### ✗ …which kills the access tokens issued from that chain too → 401 (the first one…)
+GET {{oidc}}/userinfo
+Authorization: Bearer {{userToken.response.body.$.access_token}}
+
+### ✗ …and the one from the refresh → 401
+GET {{oidc}}/userinfo
+Authorization: Bearer {{refreshed.response.body.$.access_token}}
+
+
+###############################################################################################################
+# 5. Admin API — admin-cli holds the authhoc.admin scope
+###############################################################################################################
+
+### Admin token
+# @name adminToken
+POST {{oidc}}/token
+Authorization: Basic admin-cli:admin-cli-secret-change-me
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=authhoc.admin
+
+### ✗ Admin API with a non-admin token → 403
+GET {{base}}/api/admin/users
+Authorization: Bearer {{svcToken.response.body.$.access_token}}
+
+### Users
+GET {{base}}/api/admin/users
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### One user (id or username)
+GET {{base}}/api/admin/users/alice
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### Create
+POST {{base}}/api/admin/users
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+Content-Type: application/json
+
+{ "username": "bob", "password": "bob-password-change-me", "status": "Active" }
+
+### Disable
+PATCH {{base}}/api/admin/users/bob
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+Content-Type: application/json
+
+{ "status": "Disabled" }
+
+### Delete
+DELETE {{base}}/api/admin/users/bob
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### Accounts waiting for approval
+GET {{base}}/api/admin/review
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### Clients
+GET {{base}}/api/admin/clients
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### One client — note IdTokenScopes
+GET {{base}}/api/admin/clients/spa
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### Resources
+GET {{base}}/api/admin/resources
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+### Invitation: two registrations that skip the approval queue. The token is shown once — try it at /Register.
+POST {{base}}/api/admin/invitations
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+Content-Type: application/json
+
+{ "uses": 2, "label": "test.http" }
+
+### Invitations
+GET {{base}}/api/admin/invitations
+Authorization: Bearer {{adminToken.response.body.$.access_token}}
+
+
+###############################################################################################################
+# 6. Authorization code + PKCE — spa, a public client (needs a browser)
+#    Open this URL, sign in as alice, and allow. The browser then fails to load localhost:3000 — nothing listens
+#    there — but the address bar holds ?code=… ; paste it into @code below and send the token request.
+#    The PKCE pair is RFC 7636's example.
+#
+#    http://localhost:5000/oidc/authorize?client_id=spa&response_type=code&scope=openid%20profile%20email%20offline_access&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcb&state=xyz&nonce=n1&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
+###############################################################################################################
+
+@code = E3WChgXC79hDNLnSfxTqrAv9WJkXOpkSNPxXhbBkACs
+
+### Exchange the code. spa has IdTokenScopes "profile email", so name and email ride in this ID token.
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code&client_id=spa&code={{code}}&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcb&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+
+
+###############################################################################################################
+# 7. Authorize-endpoint behaviour, without a browser — look at the Location header
+###############################################################################################################
+
+### ✗ OpenID request without redirect_uri → 302 to AuthHoc's own /Error page, never to the client
+# @no-redirect
+GET {{oidc}}/authorize?client_id=spa&response_type=code&scope=openid&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
+
+### ✗ Unregistered redirect_uri → 302 to /Error
+# @no-redirect
+GET {{oidc}}/authorize?client_id=spa&response_type=code&scope=openid&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
+
+### ✗ Request object → 302 back to the client with error=request_not_supported, state, iss
+# @no-redirect
+GET {{oidc}}/authorize?client_id=spa&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcb&state=s1&request=eyJhbGciOiJub25lIn0.e30.
+
+### Valid request, no session → 302 to /Login with the request carried in returnUrl
+# @no-redirect
+GET {{oidc}}/authorize?client_id=spa&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcb&state=s1&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
+
+
+###############################################################################################################
+# 8. End session
+###############################################################################################################
+
+### Registered post-logout URI → 302 there, with state
+# @no-redirect
+GET {{oidc}}/endsession?client_id=spa&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2F&state=bye
+
+### ✗ Unregistered post-logout URI → 302 to AuthHoc's /Logout page instead
+# @no-redirect
+GET {{oidc}}/endsession?client_id=spa&post_logout_redirect_uri=https%3A%2F%2Fevil.example%2F

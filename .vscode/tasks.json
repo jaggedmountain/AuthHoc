@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // In-memory database seeded from src/AuthHoc/seed.example.json: users admin and alice, clients spa, tv and
+      // svc-client. Everything resets on restart. Terminal > Run Task… > "AuthHoc: run (seed.example.json)".
+      "label": "AuthHoc: run (seed.example.json)",
+      "type": "shell",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/AuthHoc"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          // Set here rather than with `dotnet run --environment`, which does not reach the app's configuration.
+          "ASPNETCORE_ENVIRONMENT": "Development",
+          "ASPNETCORE_URLS": "http://localhost:5000",
+          // appsettings.Development.json already names this file; stated so the task says what it runs.
+          "Seed__File": "seed.example.json",
+          "Database__ConnectionString": "memory://authhoc"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "authhoc",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activatesOnStart": true,
+          "beginsPattern": "Building|Restore",
+          "endsPattern": "Now listening on:"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "group": "build"
+    }
+  ]
+}

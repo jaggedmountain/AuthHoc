@@ -36,6 +36,14 @@
       "AllowedScopes": "openid profile email offline_access api.read"
     },
     {
+      "Id": "admin-cli",
+      "Name": "Admin API client (example — change the secret)",
+      "Secrets": [ "admin-cli-secret-change-me" ],
+      "AllowedGrants": "client_credentials",
+      "AllowedScopes": "authhoc.admin",
+      "SkipConsent": true
+    },
+    {
       "Id": "svc-client",
       "Name": "Sample service",
       "Secrets": [ "svc-secret" ],

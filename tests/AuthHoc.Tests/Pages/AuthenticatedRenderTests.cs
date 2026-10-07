@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using AuthHoc.Data;
+using AuthHoc.Domain;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -88,6 +89,47 @@ public class AuthenticatedRenderTests : IAsyncLifetime
         claims.AddRange(amr.Select(a => new Claim(Constants.ClaimTypes.Amr, a)));
         claims.AddRange(user.Roles.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim(Constants.ClaimTypes.Role, r)));
         return new ClaimsPrincipal(new ClaimsIdentity(claims, AuthHocSchemes.Cookie, Constants.ClaimTypes.Name, Constants.ClaimTypes.Role));
+    }
+
+    private static readonly Regex CodeInputPattern = new("<input[^>]*id=\"Code\"[^>]*>", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Through the rendered form, as a browser submits it: the field name and value are read from the page, not
+    /// assumed. The page model tests set the property directly and so could not see that the form posted the code
+    /// under a name the model never read — every code was refused.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]   // pre-filled from verification_uri_complete
+    [InlineData(true)]    // typed by hand, lower case and without the dash
+    public async Task Device_code_entered_on_the_page_moves_on_to_confirmation(bool typed)
+    {
+        var deviceClient = "tv-" + Guid.NewGuid().ToString("n")[..8];
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
+            db.Clients.Add(Builders.AClient().WithId(deviceClient).WithGrants(Constants.GrantTypes.DeviceCode).WithScopes("openid").Build());
+            await db.SaveChangesAsync();
+        }
+        var started = await _client.PostAsync("/oidc/device_authorization",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["client_id"] = deviceClient, ["scope"] = "openid" }));
+        using var json = System.Text.Json.JsonDocument.Parse(await started.Content.ReadAsStringAsync());
+        var userCode = json.RootElement.GetProperty("user_code").GetString()!;
+        var link = new Uri(json.RootElement.GetProperty("verification_uri_complete").GetString()!);
+
+        var page = await _client.GetStringAsync(link.PathAndQuery);
+        var input = CodeInputPattern.Match(page).Value;
+        var name = Regex.Match(input, "name=\"([^\"]+)\"").Groups[1].Value;
+        var value = typed ? userCode.Replace("-", "").ToLowerInvariant() : Regex.Match(input, "value=\"([^\"]*)\"").Groups[1].Value;
+        value.Should().NotBeEmpty();
+
+        var response = await _client.PostAsync("/Device", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = TokenPattern.Match(page).Groups[1].Value,
+            [name] = value,
+        }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync());
+        response.Headers.Location!.OriginalString.Should().Be("/Device/Confirm?user_code=" + userCode);
     }
 
     private async Task<string> AntiforgeryTokenAsync(string path)
