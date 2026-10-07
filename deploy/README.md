@@ -118,6 +118,7 @@ JSON layout.
 | `Authentication:Certificate:TrustStore` | null | PEM bundle file or directory of `.pem`/`.crt` trust anchors. System roots are not used |
 | `Authentication:Certificate:TrustSubjectAssertion` | `false` | Accept Subject + Verify headers without a full certificate. Keep off unless the proxy validates chains and is the only route in |
 | `Authentication:Certificate:AutoRegister` | `false` | Unknown valid certificate → Active user. Off → `PendingReview`, approve via Admin API |
+| `Authentication:Certificate:AutoRegisterEmailDomains` | `[]` | With `AutoRegister` off: a valid certificate whose attested email domain is listed → Active user; others queue |
 | `Authentication:Registration:Enabled` | `true` | Accept self-registration at `/Register` |
 | `Authentication:Registration:RequireInvitation` | `false` | Refuse sign-ups that carry no invitation |
 | `Authentication:Invitation:AutoRegister` | `true` | Valid invitation → Active user. Off → `PendingReview`, same meaning as the certificate switch above |
@@ -503,6 +504,23 @@ AuthHoc reads, in order:
 The resulting identity is matched to a user by `CertificateThumbprint`, then `CertificateSubject`. No
 match: `AutoRegister=true` creates an Active user (username from CN, else full DN); `false` creates a
 `PendingReview` user, shows `/Login/Pending`, and an admin approves via `POST /api/admin/review/{id}/approve`.
+
+**Admitting by email domain.** `AutoRegister` is all or nothing. To admit only your own people automatically,
+leave it off and list their domains:
+
+```bash
+Authentication__Certificate__AutoRegisterEmailDomains__0=example.com
+Authentication__Certificate__AutoRegisterEmailDomains__1=example.org
+```
+
+A valid certificate whose email is in a listed domain creates an Active user; any other valid certificate
+still creates a `PendingReview` user, as before. The email is the one the issuing CA attested — the first
+`rfc822Name` in the subject alternative name, else the subject's `emailAddress` — so it is exactly as
+trustworthy as your trust store. Domains match exactly, ignoring case: `example.com` does not admit
+`mail.example.com`; list both to allow both.
+
+This applies to certificates only. Self-registration (§10) collects no email, and nothing verifies an address
+a user types, so a domain rule there would let anyone admit themselves by claiming an address.
 
 > **Security.** In `Header` mode the app believes whatever arrives in those headers. It must be reachable
 > **only** through the proxy: bind Kestrel to `127.0.0.1`, or keep the container on an internal docker

@@ -8,7 +8,10 @@ public class CertificateUserResolverTests
 {
     private static readonly CertificateIdentity Alice = CertificateIdentity.FromCertificate(TestCertificates.Leaf);
 
-    private static (CertificateUserResolver Resolver, AuthHocDbContext Db) Setup(bool autoRegister, params User[] users)
+    private static (CertificateUserResolver Resolver, AuthHocDbContext Db) Setup(bool autoRegister, params User[] users) =>
+        Setup(autoRegister, [], users);
+
+    private static (CertificateUserResolver Resolver, AuthHocDbContext Db) Setup(bool autoRegister, List<string> emailDomains, params User[] users)
     {
         var db = DbContextFactory.Create();
         db.Users.AddRange(users);
@@ -17,7 +20,7 @@ public class CertificateUserResolverTests
         var usernames = new CertificateUsernames(db);
         var resolver = new CertificateUserResolver(
             db,
-            new CertificateOptions { AutoRegister = autoRegister },
+            new CertificateOptions { AutoRegister = autoRegister, AutoRegisterEmailDomains = emailDomains },
             new ActiveUserRegistration(db, usernames, time),
             new PendingReviewRegistration(db, usernames, time));
         return (resolver, db);
@@ -132,5 +135,49 @@ public class CertificateUserResolverTests
         var resolution = await resolver.ResolveAsync(identity, CancellationToken.None);
 
         resolution.User.Username.Should().Be(identity.Subject);
+    }
+
+    private static CertificateIdentity WithEmail(string? email) =>
+        new("CN=dana, O=Example", "dana", "SHA1-DANA", "SHA256-DANA", email);
+
+    [Theory]
+    [InlineData("dana@example.com")]
+    [InlineData("Dana@EXAMPLE.COM")]   // domains compare without case
+    public async Task A_listed_email_domain_creates_an_active_user_without_auto_register(string email)
+    {
+        var (resolver, _) = Setup(autoRegister: false, ["example.com"]);
+
+        var resolution = await resolver.ResolveAsync(WithEmail(email), CancellationToken.None);
+
+        resolution.User.Status.Should().Be(UserStatus.Active);
+        resolution.Pending.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("dana@other.com")]
+    [InlineData("dana@mail.example.com")]   // subdomains match only when listed
+    [InlineData("example.com")]             // not an address
+    [InlineData(null)]
+    public async Task Anyone_else_still_queues_for_review(string? email)
+    {
+        var (resolver, _) = Setup(autoRegister: false, ["example.com"]);
+
+        (await resolver.ResolveAsync(WithEmail(email), CancellationToken.None)).User.Status.Should().Be(UserStatus.PendingReview);
+    }
+
+    [Fact]
+    public async Task A_leading_at_sign_in_the_list_is_tolerated()
+    {
+        var (resolver, _) = Setup(autoRegister: false, ["@example.com"]);
+
+        (await resolver.ResolveAsync(WithEmail("dana@example.com"), CancellationToken.None)).User.Status.Should().Be(UserStatus.Active);
+    }
+
+    [Fact]
+    public async Task Auto_register_still_admits_every_valid_certificate()
+    {
+        var (resolver, _) = Setup(autoRegister: true, ["example.com"]);
+
+        (await resolver.ResolveAsync(WithEmail("dana@other.com"), CancellationToken.None)).User.Status.Should().Be(UserStatus.Active);
     }
 }

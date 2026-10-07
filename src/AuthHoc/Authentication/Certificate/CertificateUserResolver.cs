@@ -10,7 +10,8 @@ public sealed record CertificateUserResolution(User User, bool Pending, bool Cre
 
 /// <summary>
 /// Maps a certificate identity to a user: thumbprint first, then subject; unknown certificates create an account
-/// whose status depends on <see cref="CertificateOptions.AutoRegister"/>. A subject match with a new thumbprint
+/// whose status depends on <see cref="CertificateOptions.AutoRegister"/> and
+/// <see cref="CertificateOptions.AutoRegisterEmailDomains"/>. A subject match with a new thumbprint
 /// (renewed certificate) updates the stored thumbprint.
 /// </summary>
 public sealed class CertificateUserResolver(
@@ -25,7 +26,7 @@ public sealed class CertificateUserResolver(
         if (user is not null)
             return new CertificateUserResolution(user, user.Status == UserStatus.PendingReview, Created: false);
 
-        user = options.AutoRegister
+        user = options.AutoRegister || EmailDomainListed(identity.Email)
             ? await activeRegistration.CreateAsync(identity, ct)
             : await pendingRegistration.CreateAsync(identity, ct);
         return new CertificateUserResolution(user, user.Status == UserStatus.PendingReview, Created: true);
@@ -53,5 +54,16 @@ public sealed class CertificateUserResolver(
             await db.SaveChangesAsync(ct);
         }
         return user;
+    }
+
+    private bool EmailDomainListed(string? email)
+    {
+        var at = email?.LastIndexOf('@') ?? -1;
+        if (at < 1 || at == email!.Length - 1)
+            return false;
+
+        var domain = email[(at + 1)..].Trim();
+        return options.AutoRegisterEmailDomains.Any(listed =>
+            string.Equals(listed.Trim().TrimStart('@'), domain, StringComparison.OrdinalIgnoreCase));
     }
 }

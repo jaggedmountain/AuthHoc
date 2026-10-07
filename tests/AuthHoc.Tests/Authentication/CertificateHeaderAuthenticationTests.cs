@@ -22,7 +22,7 @@ public class CertificateHeaderAuthenticationTests : IDisposable
     private readonly string _trustStore = TestCertificates.WriteTrustStoreFile(TestCertificates.Ca);
     private readonly List<AppFactory> _factories = [];
 
-    private HttpClient Client(bool autoRegister = true, bool trustSubjectAssertion = false)
+    private HttpClient Client(bool autoRegister = true, bool trustSubjectAssertion = false, string[]? emailDomains = null)
     {
         var certificate = new CertificateOptions
         {
@@ -30,6 +30,7 @@ public class CertificateHeaderAuthenticationTests : IDisposable
             TrustStore = _trustStore,
             AutoRegister = autoRegister,
             TrustSubjectAssertion = trustSubjectAssertion,
+            AutoRegisterEmailDomains = [.. emailDomains ?? []],
         };
         var factory = new AppFactory
         {
@@ -39,6 +40,7 @@ public class CertificateHeaderAuthenticationTests : IDisposable
                 ["Authentication:Certificate:TrustStore"] = _trustStore,
                 ["Authentication:Certificate:AutoRegister"] = autoRegister.ToString(),
                 ["Authentication:Certificate:TrustSubjectAssertion"] = trustSubjectAssertion.ToString(),
+                ["Authentication:Certificate:AutoRegisterEmailDomains:0"] = emailDomains?.FirstOrDefault(),
             },
             ConfigureServices = services =>
             {
@@ -88,6 +90,22 @@ public class CertificateHeaderAuthenticationTests : IDisposable
         var followUp = await Get(client, ("Cookie", cookie!.Split(';')[0]));
         followUp.StatusCode.Should().Be(HttpStatusCode.OK);
         SessionCookieOf(followUp).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_listed_email_domain_is_admitted_while_others_still_queue()
+    {
+        var client = Client(autoRegister: false, emailDomains: ["example.com"]);
+        using var listed = TestCertificates.NewLeaf("header-listed", sanEmail: "listed@example.com");
+        using var other = TestCertificates.NewLeaf("header-other", sanEmail: "other@elsewhere.test");
+
+        (await Get(client, ("X-SSL-Client-Cert", TestCertificates.Pem(listed)))).StatusCode.Should().Be(HttpStatusCode.OK);
+        // A different client: sharing the first one's session cookie would skip certificate handling entirely.
+        using var otherClient = _factories[^1].CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        (await Get(otherClient, ("X-SSL-Client-Cert", TestCertificates.Pem(other)))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await StoredUser("header-listed"))!.Status.Should().Be(UserStatus.Active);
+        (await StoredUser("header-other"))!.Status.Should().Be(UserStatus.PendingReview);
     }
 
     [Fact]

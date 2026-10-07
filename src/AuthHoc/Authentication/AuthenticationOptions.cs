@@ -99,6 +99,14 @@ public sealed class CertificateOptions
 
     /// <summary>A valid, unknown certificate creates an Active user. Off → user is created PendingReview.</summary>
     public bool AutoRegister { get; set; }
+
+    /// <summary>
+    /// With <see cref="AutoRegister"/> off: a valid, unknown certificate whose email domain is listed creates an Active
+    /// user anyway; others still queue. The email is the one the CA attested (SAN <c>rfc822Name</c>, else the
+    /// subject's <c>emailAddress</c>) — never one a user typed, which nothing verifies. Matched exactly, ignoring case:
+    /// <c>example.com</c> does not admit <c>mail.example.com</c>; list both to allow both.
+    /// </summary>
+    public List<string> AutoRegisterEmailDomains { get; set; } = [];
 }
 
 public sealed class CertificateHeaderNames

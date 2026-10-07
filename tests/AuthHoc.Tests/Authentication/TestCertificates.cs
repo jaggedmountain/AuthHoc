@@ -24,10 +24,18 @@ public static class TestCertificates
     public static X509Certificate2 Leaf => LazyLeaf.Value;
 
     public static X509Certificate2 NewLeaf(string commonName, X509Certificate2? issuer = null,
-        DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null)
+        DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null, string? sanEmail = null, string? subjectEmail = null)
     {
         using var key = RSA.Create(2048);
-        var request = new CertificateRequest($"CN={commonName}, O=Example", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var subject = subjectEmail is null ? $"CN={commonName}, O=Example" : $"E={subjectEmail}, CN={commonName}, O=Example";
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        if (sanEmail is not null)
+        {
+            var san = new SubjectAlternativeNameBuilder();
+            san.AddDnsName("client.example");   // a non-email entry first, so the parser has to skip it
+            san.AddEmailAddress(sanEmail);
+            request.CertificateExtensions.Add(san.Build());
+        }
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.2")], false));
