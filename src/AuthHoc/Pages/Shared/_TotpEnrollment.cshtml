@@ -1,0 +1,30 @@
+@model AuthHoc.Pages.Shared.TotpEnrollmentForm
+@* Enrollment UI shared by /Account/Totp and /Login/TotpSetup. The page model binds Secret and Code. *@
+<p class="mt-2 text-neutral-600 dark:text-neutral-400">
+    Scan the code with an authenticator app, then enter the 6-digit code it shows to finish.
+</p>
+
+<div class="mt-6 flex justify-center">
+    <div class="rounded-xl bg-white p-3 ring-1 ring-neutral-200 [&_svg]:h-48 [&_svg]:w-48 dark:ring-neutral-700" aria-label="Enrollment QR code" role="img">
+        @Html.Raw(Model.Enrollment.QrSvg)
+    </div>
+</div>
+
+<details class="mt-4 text-sm">
+    <summary class="cursor-pointer text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100">Can't scan? Enter the key manually</summary>
+    <div class="mt-3 space-y-2">
+        <p class="break-all rounded-lg bg-neutral-50 px-3 py-2 font-mono text-base tracking-widest text-neutral-800 select-all dark:bg-neutral-950 dark:text-neutral-200">@Model.Enrollment.Secret</p>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">Time-based, 6 digits, 30 seconds. Issuer: <span class="font-medium">@AuthHoc.Pages.Account.AccountTotpModel.Issuer</span>.</p>
+    </div>
+</details>
+
+<form method="post" asp-page-handler="@Model.Handler" class="mt-6 space-y-5">
+    <input type="hidden" name="Secret" value="@Model.Enrollment.Secret" />
+    <div asp-validation-summary="ModelOnly" class="alert-error [&>ul]:list-none" role="alert"></div>
+    <div>
+        <label for="Code" class="field-label">Code from your app</label>
+        <input id="Code" name="Code" class="field-input text-center text-2xl tracking-[0.5em]" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
+        @Html.ValidationMessage("Code", null, new { @class = "field-error" })
+    </div>
+    <button type="submit" class="btn-primary w-full">@Model.SubmitLabel</button>
+</form>

@@ -60,6 +60,11 @@ public class LoginModel(
                 TotpChallengeCookie.Issue(HttpContext, protection, new TotpChallenge(result.User.Id, ReturnUrl, time.GetUtcNow()));
                 return RedirectToPage("/Login/Totp");
 
+            case SignInStatus.TotpEnrollmentRequired when result.User is not null:
+                // Same sealed "password verified" challenge as the code step; the setup step enrols, then signs in.
+                TotpChallengeCookie.Issue(HttpContext, protection, new TotpChallenge(result.User.Id, ReturnUrl, time.GetUtcNow()));
+                return RedirectToPage("/Login/TotpSetup");
+
             case SignInStatus.PendingReview:
                 return RedirectToPage("/Login/Pending");
 

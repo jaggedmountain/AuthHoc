@@ -1,0 +1,16 @@
+@page
+@model LoginTotpSetupModel
+@{
+    ViewData["Title"] = "Set up two-factor authentication";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Set up two-factor authentication</h1>
+<p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+    This server requires an authenticator app for every sign-in. Set one up now to finish signing in.
+</p>
+
+@if (Model.Form is { } form)
+{
+    <partial name="_TotpEnrollment" model="form" />
+}

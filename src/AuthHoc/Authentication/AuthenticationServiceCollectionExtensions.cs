@@ -23,6 +23,10 @@ public static class AuthenticationServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddAuthHocAuthentication(this IServiceCollection services, AuthenticationOptions options)
     {
+        // A presence-only passkey is one factor; under RequireTotp every session must be two.
+        if (options.RequireTotp)
+            options.Passkey.RequireUserVerification = true;
+
         services.AddSingleton(options);
         services.AddSingleton(options.Password);
         services.AddSingleton(options.Certificate);

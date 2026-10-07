@@ -9,6 +9,7 @@ namespace AuthHoc.Tests.Pages;
 
 public class AccountTotpModelTests
 {
+    private readonly AuthHoc.Authentication.AuthenticationOptions _auth = new();
     private readonly ITotpService _totp = Substitute.For<ITotpService>();
     private readonly AuthHocDbContext _db = DbContextFactory.Create();
     private static readonly TotpEnrollment Enrollment = new("JBSWY3DPEHPK3PXP", "otpauth://totp/AuthHoc:alice?secret=JBSWY3DPEHPK3PXP&issuer=AuthHoc", "<svg></svg>");
@@ -18,7 +19,7 @@ public class AccountTotpModelTests
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
         _totp.BeginEnrollment(Arg.Is<User>(u => u.Id == user.Id), AccountTotpModel.Issuer).Returns(Enrollment);
-        var model = new AccountTotpModel(_totp, _db) { Secret = secret, Code = code };
+        var model = new AccountTotpModel(_totp, _db, _auth) { Secret = secret, Code = code };
         PageTest.Host(model, PageTest.SignedIn(sub: user.Id));
         return model;
     }
@@ -51,7 +52,7 @@ public class AccountTotpModelTests
     [Fact]
     public async Task Get_for_a_principal_without_a_stored_user_is_not_found()
     {
-        var model = new AccountTotpModel(_totp, _db);
+        var model = new AccountTotpModel(_totp, _db, _auth);
         PageTest.Host(model, PageTest.SignedIn(sub: "ghost"));
 
         (await model.OnGetAsync(CancellationToken.None)).Should().BeOfType<NotFoundResult>();
@@ -77,7 +78,7 @@ public class AccountTotpModelTests
         PageTest.ModelErrors(silent).Should().ContainSingle().Which.Should().Be(AccountTotpModel.ConfirmFailed);
         silent.Enrollment.Should().Be(Enrollment);
 
-        var throwing = new AccountTotpModel(_totp, _db) { Secret = Enrollment.Secret, Code = "000000" };
+        var throwing = new AccountTotpModel(_totp, _db, _auth) { Secret = Enrollment.Secret, Code = "000000" };
         PageTest.Host(throwing, PageTest.SignedIn(sub: "u1"));
         _totp.ConfirmEnrollmentAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new InvalidTotpCodeException());
@@ -107,5 +108,17 @@ public class AccountTotpModelTests
         var stored = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == "u1");
         stored.TotpEnabled.Should().BeFalse();
         stored.TotpSecretProtected.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Disable_is_refused_while_the_server_requires_totp()
+    {
+        _auth.RequireTotp = true;
+        var model = await Model(Builders.AUser().WithId("u1").WithTotp("protected").Build());
+
+        (await model.OnPostDisableAsync(CancellationToken.None)).Should().BeOfType<PageResult>();
+
+        model.ModelState[string.Empty]!.Errors.Should().ContainSingle().Which.ErrorMessage.Should().Be(AccountTotpModel.RequiredByServer);
+        (await _db.Users.AsNoTracking().SingleAsync(u => u.Id == "u1")).TotpEnabled.Should().BeTrue();
     }
 }

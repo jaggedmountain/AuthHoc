@@ -11,7 +11,7 @@ namespace AuthHoc.Authentication;
 /// Username/password verification over <see cref="PasswordHasher{TUser}"/>. An unknown user (or one with no
 /// password) still costs one hash comparison so response time does not reveal whether the username exists.
 /// </summary>
-public sealed class PasswordSignIn(AuthHocDbContext db, IPasswordHasher<User> hasher) : IPasswordSignIn
+public sealed class PasswordSignIn(AuthHocDbContext db, IPasswordHasher<User> hasher, AuthenticationOptions options) : IPasswordSignIn
 {
     /// <summary>Hash of a random password; only ever compared against, never matched.</summary>
     private static readonly string DummyHash =
@@ -44,11 +44,12 @@ public sealed class PasswordSignIn(AuthHocDbContext db, IPasswordHasher<User> ha
         return new SignInResult(user, StatusFor(user));
     }
 
-    private static SignInStatus StatusFor(User user) => user.Status switch
+    private SignInStatus StatusFor(User user) => user.Status switch
     {
         UserStatus.Disabled => SignInStatus.Disabled,
         UserStatus.PendingReview => SignInStatus.PendingReview,
         _ when user.TotpEnabled => SignInStatus.TotpRequired,
+        _ when options.RequireTotp => SignInStatus.TotpEnrollmentRequired,
         _ => SignInStatus.Ok,
     };
 }

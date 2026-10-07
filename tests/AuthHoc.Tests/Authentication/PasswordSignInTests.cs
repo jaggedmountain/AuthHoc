@@ -23,7 +23,7 @@ public class PasswordSignInTests
         var db = DbContextFactory.Create();
         db.Users.AddRange(users);
         await db.SaveChangesAsync();
-        return (new PasswordSignIn(db, Hasher), db);
+        return (new PasswordSignIn(db, Hasher, new AuthenticationOptions()), db);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class PasswordSignInTests
         var hasher = Substitute.For<IPasswordHasher<User>>();
         hasher.VerifyHashedPassword(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>())
             .Returns(PasswordVerificationResult.Failed);
-        var signIn = new PasswordSignIn(DbContextFactory.Create(), hasher);
+        var signIn = new PasswordSignIn(DbContextFactory.Create(), hasher, new AuthenticationOptions());
 
         await signIn.VerifyAsync("nobody", "whatever", CancellationToken.None);
 
@@ -99,7 +99,7 @@ public class PasswordSignInTests
         var db = DbContextFactory.Create();
         db.Users.Add(Builders.AUser().WithUsername("certonly").Build());
         await db.SaveChangesAsync();
-        var signIn = new PasswordSignIn(db, hasher);
+        var signIn = new PasswordSignIn(db, hasher, new AuthenticationOptions());
 
         var result = await signIn.VerifyAsync("certonly", "anything", CancellationToken.None);
 
@@ -139,9 +139,32 @@ public class PasswordSignInTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var result = await new PasswordSignIn(db, hasher).VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+        var result = await new PasswordSignIn(db, hasher, new AuthenticationOptions()).VerifyAsync("alice", "correct horse battery", CancellationToken.None);
 
         result.Status.Should().Be(SignInStatus.Ok);
         (await db.Users.FindAsync(user.Id))!.PasswordHash.Should().Be("new-hash").And.NotBe(original);
     }
+
+    private static async Task<SignInResult> UnderRequiredTotp(User user)
+    {
+        var db = DbContextFactory.Create();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return await new PasswordSignIn(db, Hasher, new AuthenticationOptions { RequireTotp = true })
+            .VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Required_totp_sends_a_user_without_one_to_enrol() =>
+        (await UnderRequiredTotp(StoredUser("correct horse battery"))).Status.Should().Be(SignInStatus.TotpEnrollmentRequired);
+
+    [Fact]
+    public async Task Required_totp_still_asks_an_enrolled_user_for_the_code() =>
+        (await UnderRequiredTotp(StoredUser("correct horse battery", b => b.WithTotp("protected")))).Status.Should().Be(SignInStatus.TotpRequired);
+
+    [Theory]
+    [InlineData(UserStatus.Disabled, SignInStatus.Disabled)]
+    [InlineData(UserStatus.PendingReview, SignInStatus.PendingReview)]
+    public async Task Account_status_outranks_the_totp_requirement(UserStatus status, SignInStatus expected) =>
+        (await UnderRequiredTotp(StoredUser("correct horse battery", b => b.WithStatus(status)))).Status.Should().Be(expected);
 }

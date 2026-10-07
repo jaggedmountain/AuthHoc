@@ -3,6 +3,15 @@ namespace AuthHoc.Authentication;
 public sealed class AuthenticationOptions
 {
     public int CookieLifetimeMinutes { get; set; } = 480;
+
+    /// <summary>
+    /// Every session must be two-factor. A password sign-in needs an authenticator code, and a user without one
+    /// enrols before getting a session. A passkey that verified the user (PIN or biometric) already is two factors
+    /// and satisfies it; one that only tested presence is refused, so this also turns on
+    /// <see cref="PasskeyOptions.RequireUserVerification"/>. Certificate sign-in is governed by
+    /// <see cref="CertificateOptions"/>. Takes effect at once: existing single-factor sessions are rejected.
+    /// </summary>
+    public bool RequireTotp { get; set; }
     public PasswordOptions Password { get; set; } = new();
     public CertificateOptions Certificate { get; set; } = new();
     public PasskeyOptions Passkey { get; set; } = new();

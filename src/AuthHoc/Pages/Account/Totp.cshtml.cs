@@ -15,12 +15,17 @@ namespace AuthHoc.Pages.Account;
 /// POST Confirm verifies the first code and stores the secret; POST Disable clears it.
 /// </summary>
 [Authorize]
-public class AccountTotpModel(ITotpService totp, AuthHocDbContext db) : PageModel
+public class AccountTotpModel(ITotpService totp, AuthHocDbContext db, AuthHoc.Authentication.AuthenticationOptions authentication) : PageModel
 {
     public const string Issuer = "AuthHoc";
     public const string ConfirmFailed = "That code didn't match. A new key was generated - scan it again and enter the current code.";
 
+    public const string RequiredByServer = "This server requires two-factor authentication, so it can't be turned off.";
+
     public bool Enabled { get; private set; }
+
+    /// <summary><c>Authentication:RequireTotp</c>: the user may replace nothing and remove nothing — an admin can reset it.</summary>
+    public bool Required => authentication.RequireTotp;
     public TotpEnrollment? Enrollment { get; private set; }
 
     /// <summary>Base32 secret from <see cref="Enrollment"/>, round-tripped through the form.</summary>
@@ -73,6 +78,13 @@ public class AccountTotpModel(ITotpService totp, AuthHocDbContext db) : PageMode
         var user = await LoadUserAsync(ct);
         if (user is null)
             return NotFound();
+
+        if (Required)
+        {
+            ModelState.AddModelError(string.Empty, RequiredByServer);
+            Present(user);
+            return Page();
+        }
 
         user.TotpSecretProtected = null;
         user.TotpEnabled = false;

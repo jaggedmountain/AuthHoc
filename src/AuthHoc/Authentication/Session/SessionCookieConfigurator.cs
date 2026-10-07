@@ -44,8 +44,9 @@ public sealed class SessionCookieConfigurator(AuthenticationOptions authenticati
     }
 
     /// <summary>
-    /// Re-reads the account on every request carrying a session: disabling or deleting a user has to take effect
-    /// immediately, not when their sliding cookie eventually lapses. PendingReview keeps its session — certificate
+    /// Re-reads the account on every request carrying a session: disabling or deleting a user — or switching on
+    /// <see cref="AuthenticationOptions.RequireTotp"/> — has to take effect immediately, not when their sliding
+    /// cookie eventually lapses. PendingReview keeps its session — certificate
     /// sign-in mints one deliberately so the UI can show the waiting page — but carries no capability of its own.
     /// </summary>
     private static async Task RejectUnusableAccounts(CookieValidatePrincipalContext ctx)
@@ -57,7 +58,13 @@ public sealed class SessionCookieConfigurator(AuthenticationOptions authenticati
         var db = ctx.HttpContext.RequestServices.GetRequiredService<AuthHocDbContext>();
         var status = await db.FindStatusAsync(subject, ctx.HttpContext.RequestAborted);
 
-        if (status is null || status == UserStatus.Disabled)
+        // RequireTotp takes effect at once: a single-factor session from before it was switched on ends here,
+        // rather than lasting until its sliding cookie lapses.
+        var options = ctx.HttpContext.RequestServices.GetRequiredService<AuthenticationOptions>();
+        var singleFactor = options.RequireTotp &&
+                           !SecondFactor.Satisfied(ctx.Principal!.FindAll(Constants.ClaimTypes.Amr).Select(c => c.Value));
+
+        if (status is null || status == UserStatus.Disabled || singleFactor)
         {
             ctx.RejectPrincipal();
             await ctx.HttpContext.SignOutAsync(AuthHocSchemes.Cookie);

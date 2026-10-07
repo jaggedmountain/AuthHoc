@@ -102,6 +102,7 @@ JSON layout.
 | `Oidc:DeviceVerificationPath` | `/Device` | Page where the user types the code shown on the device |
 | `Oidc:RequireHttps` | `true` | Secure session cookie, https in metadata. `Development` sets `false` |
 | `Authentication:CookieLifetimeMinutes` | `480` | Session cookie lifetime, sliding |
+| `Authentication:RequireTotp` | `false` | Every session must be two-factor — see §9a |
 | `Authentication:Password:MinLength` | `12` | Enforced when a password is set |
 | `Authentication:Certificate:Mode` | `None` | `None` / `Kestrel` / `Header` (section 8) |
 | `Authentication:Passkey:Enabled` | `true` | Offer passkey sign-in and enrolment |
@@ -617,6 +618,22 @@ locks themselves out through the UI. An administrator can always set a password 
 authenticator verified the user with a PIN or biometric. Relying clients see these in the ID token.
 
 ---
+
+## 9a. Requiring two-factor sign-in
+
+`Authentication:RequireTotp=true` makes every session two-factor:
+
+- **Password sign-in** needs an authenticator code. A user who has none is taken to `/Login/TotpSetup` after
+  the password step and enrols there — scan the QR code, enter the first code — before getting a session.
+- **Passkeys** count when the authenticator verified the user (PIN or biometric); that is already two factors.
+  The setting also turns on `Authentication:Passkey:RequireUserVerification`, so presence-only passkeys are refused.
+- **Client certificates** are unaffected; whether a certificate is enough is the certificate configuration's call (§8).
+- **It takes effect at once.** A single-factor session from before the switch is rejected at its next request.
+- **Users can't turn TOTP off** while it's required. An administrator can still reset it for a lost phone
+  (`PATCH /api/admin/users/{id}` with `"clearTotp": true`); the user enrols again at their next sign-in.
+
+Enrolment at sign-in trusts whoever knows the password at that moment, as any first-time enrolment must. Turn
+this on before handing out accounts, or reset the password of any account whose password may be known to others.
 
 ## 10. Registration and invitations
 

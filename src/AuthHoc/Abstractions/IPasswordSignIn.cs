@@ -13,6 +13,9 @@ public enum SignInStatus
     Ok,
     InvalidCredentials,
     TotpRequired,
+
+    /// <summary>Password correct, but <c>Authentication:RequireTotp</c> is on and the user has no authenticator yet.</summary>
+    TotpEnrollmentRequired,
     PendingReview,
     Disabled,
 }

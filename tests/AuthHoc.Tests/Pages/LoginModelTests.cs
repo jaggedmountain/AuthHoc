@@ -107,7 +107,11 @@ public class LoginModelTests
         setCookie.Should().ContainEquivalentOf("httponly").And.ContainEquivalentOf("path=/Login").And.ContainEquivalentOf("max-age=300");
 
         var raw = PageTest.ResponseCookie(model, TotpChallengeCookie.Name)!;
-        raw.Should().NotContain("u1", "the challenge must not be readable without the protector");
+        // Checked on the decoded bytes: the cookie text is base64url, and ~220 random base64url characters spell
+        // "u1" about one time in twenty, which made this assertion fail intermittently. The plaintext JSON form
+        // ("u1" in quotes) cannot appear in ciphertext by chance.
+        System.Text.Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlDecode(raw))
+            .Should().NotContain("\"u1\"", "the challenge must not be readable without the protector");
 
         var replay = new DefaultHttpContext();
         replay.Request.Headers.Cookie = $"{TotpChallengeCookie.Name}={raw}";
@@ -116,6 +120,20 @@ public class LoginModelTests
         challenge!.UserId.Should().Be("u1");
         challenge.ReturnUrl.Should().Be("/oidc/authorize?x=1");
         challenge.IssuedAt.Should().Be(FakeTime.Epoch);
+    }
+
+    [Fact]
+    public async Task Totp_enrollment_required_issues_the_challenge_and_goes_to_setup_without_signing_in()
+    {
+        Verifies(SignInStatus.TotpEnrollmentRequired, _alice);
+        var model = Model("/oidc/authorize?x=1");
+        var auth = PageTest.Host(model);
+
+        var result = await model.OnPostAsync(CancellationToken.None);
+
+        result.Should().BeOfType<RedirectToPageResult>().Which.PageName.Should().Be("/Login/TotpSetup");
+        await auth.DidNotReceiveWithAnyArgs().SignInAsync(default!, default, default!, default);
+        PageTest.ResponseCookie(model, TotpChallengeCookie.Name).Should().NotBeNullOrEmpty();
     }
 
     [Fact]
