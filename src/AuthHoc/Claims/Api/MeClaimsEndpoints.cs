@@ -57,6 +57,24 @@ public static class MeClaimsEndpoints
         if (user is null)
             return failure!;
 
+        // PATCH adds to what is already there, so the single-value rule has to count the stored claims too.
+        // Re-adding the identical value is a no-op in the store, so only a *different* value clashes.
+        var stored = await store.ListAsync(user.Id, Constants.AuthHocClientId, ct);
+        var clashes = body!
+            .Where(incoming => stored.Any(existing =>
+                string.Equals(existing.Type, incoming.Type.Trim(), StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(existing.Value, incoming.Value, StringComparison.Ordinal)))
+            .Select(incoming => incoming.Type.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (clashes.Length > 0)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["type"] = [$"You already have a value for: {string.Join(", ", clashes)}. Remove it first, or use PUT to replace the set."],
+            });
+        }
+
         return Results.Ok(ClientClaimsEndpoints.Dtos(
             await store.AddAsync(user.Id, Constants.AuthHocClientId, body!.Select(c => c.ToPair()), ct)));
     }
@@ -88,26 +106,38 @@ public static class MeClaimsEndpoints
     }
 
     /// <summary>
-    /// Shape validation plus the self-assertion rule. These claims are written by the user about themselves and are
-    /// released to relying clients, so the types the server is authoritative for (identity, session, token envelope,
-    /// authorization) are refused here — not just hidden in the UI.
+    /// Shape validation plus the self-assertion rules: only <see cref="SelfAssertedClaimTypes.Allowed"/> types, and
+    /// at most one value each, since those claims are single-valued. Clients are not held to either — they may store
+    /// any claim type for a user through <see cref="ClientClaimsEndpoints"/>.
     /// </summary>
     private static Dictionary<string, string[]>? ValidateSelfAsserted(IReadOnlyList<ClaimDto>? body)
     {
         if (ClaimDto.Validate(body) is { } errors)
             return errors;
 
-        var reserved = body!
-            .Select(c => c.Type.Trim())
-            .Where(ReservedClaimTypes.IsReserved)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        var types = body!.Select(c => c.Type.Trim()).ToArray();
+
+        var refused = types.Where(t => !SelfAssertedClaimTypes.IsAllowed(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (refused.Length > 0)
+        {
+            return new Dictionary<string, string[]>
+            {
+                ["type"] = [$"You can only set these claims about yourself: {string.Join(", ", SelfAssertedClaimTypes.Allowed)}. " +
+                            $"Refused: {string.Join(", ", refused)}."],
+            };
+        }
+
+        var repeated = types
+            .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
             .ToArray();
 
-        return reserved.Length == 0
+        return repeated.Length == 0
             ? null
             : new Dictionary<string, string[]>
             {
-                ["type"] = [$"These claim types are maintained by the server and cannot be self-asserted: {string.Join(", ", reserved)}."],
+                ["type"] = [$"These claims hold a single value, so they can be given only once: {string.Join(", ", repeated)}."],
             };
     }
 

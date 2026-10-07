@@ -39,7 +39,10 @@
         <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
             <div>
                 <label asp-for="NewType" class="field-label">Type</label>
-                <input asp-for="NewType" class="field-input font-mono" placeholder="email" autocapitalize="none" spellcheck="false" />
+                <select asp-for="NewType" class="field-input font-mono"
+                        asp-items="@(new SelectList(Model.AvailableTypes))" disabled="@(Model.AvailableTypes.Count == 0)">
+                    <option value="">Choose…</option>
+                </select>
                 <span asp-validation-for="NewType" class="field-error"></span>
             </div>
             <div>

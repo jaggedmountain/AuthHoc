@@ -25,10 +25,11 @@ public class AccountClaimsModel(AuthHocDbContext db, IClaimsComposer composer, T
     public string? ClientId { get; set; }
 
     [BindProperty]
-    [Required(ErrorMessage = "Enter a claim type.")]
-    [StringLength(128, ErrorMessage = "Claim type is too long.")]
-    [RegularExpression("^[A-Za-z0-9_.:/-]+$", ErrorMessage = "Use letters, digits, and _ . : / - only.")]
+    [Required(ErrorMessage = "Choose a claim.")]
     public string? NewType { get; set; }
+
+    /// <summary>What the Type list offers: the claims a user may set, less the ones they already have.</summary>
+    public IReadOnlyList<string> AvailableTypes { get; private set; } = [];
 
     [BindProperty]
     [Required(ErrorMessage = "Enter a value.")]
@@ -52,8 +53,12 @@ public class AccountClaimsModel(AuthHocDbContext db, IClaimsComposer composer, T
         var type = NewType?.Trim() ?? string.Empty;
         var value = NewValue?.Trim() ?? string.Empty;
 
-        if (ModelState.IsValid && ReservedClaimTypes.IsReserved(type))
-            ModelState.AddModelError(nameof(NewType), $"'{type}' is managed by the server and can't be set here.");
+        // Checked here, not only by the form's list: the list is a convenience, the rule is the server's.
+        if (ModelState.IsValid && !SelfAssertedClaimTypes.IsAllowed(type))
+            ModelState.AddModelError(nameof(NewType), $"'{type}' isn't a claim you can set about yourself.");
+
+        if (ModelState.IsValid && SelfAssertedClaimTypes.IsSingleValued(type) && await HasTypeAsync(userId, type, ct))
+            ModelState.AddModelError(nameof(NewType), $"You already have a {type}. Remove it first to change it.");
 
         if (ModelState.IsValid && await CountOwnAsync(userId, ct) >= MaxClaimsPerUser)
             ModelState.AddModelError(string.Empty, $"You can keep at most {MaxClaimsPerUser} claims.");
@@ -107,6 +112,9 @@ public class AccountClaimsModel(AuthHocDbContext db, IClaimsComposer composer, T
             .OrderBy(c => c.Type).ThenBy(c => c.Value)
             .ToListAsync(ct);
 
+        var held = OwnClaims.Select(c => c.Type).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        AvailableTypes = [.. SelfAssertedClaimTypes.Allowed.Where(t => !held.Contains(t))];
+
         Clients = (await db.Clients.AsNoTracking()
                 .OrderBy(c => c.Name).ThenBy(c => c.Id)
                 .Select(c => new { c.Id, c.Name })
@@ -131,6 +139,9 @@ public class AccountClaimsModel(AuthHocDbContext db, IClaimsComposer composer, T
 
     private Task<int> CountOwnAsync(string userId, CancellationToken ct) =>
         db.UserClaims.CountAsync(c => c.UserId == userId && c.ClientId == Constants.AuthHocClientId, ct);
+
+    private Task<bool> HasTypeAsync(string userId, string type, CancellationToken ct) =>
+        db.UserClaims.AnyAsync(c => c.UserId == userId && c.ClientId == Constants.AuthHocClientId && c.Type == type, ct);
 
     private Task<bool> ExistsAsync(string userId, string type, string value, CancellationToken ct) =>
         db.UserClaims.AnyAsync(c => c.UserId == userId && c.ClientId == Constants.AuthHocClientId && c.Type == type && c.Value == value, ct);

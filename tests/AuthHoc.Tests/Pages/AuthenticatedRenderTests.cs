@@ -218,7 +218,9 @@ public class AuthenticatedRenderTests : IAsyncLifetime
             ["__RequestVerificationToken"] = token,
         }));
         remove.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        (await _client.GetStringAsync("/Account/Claims")).Should().NotContain("nickname");
+        // The claim row is gone. Not a bare "nickname" check: the Type list offers every claim the user may
+        // set, so the word reappears there as soon as the claim is removed.
+        (await _client.GetStringAsync("/Account/Claims")).Should().NotContain("title=\"nickname\"");
     }
 
     [Fact]

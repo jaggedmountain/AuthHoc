@@ -84,11 +84,15 @@ public class AccountClaimsModelTests
     }
 
     [Theory]
-    [InlineData("sub")]
-    [InlineData("Role")]
-    [InlineData("client_id")]
+    [InlineData("sub")]                 // protocol
     [InlineData("exp")]
-    public async Task Add_rejects_reserved_claim_types(string type)
+    [InlineData("client_id")]
+    [InlineData("Role")]                // authorization: a client's to state, not the user's
+    [InlineData("department")]          // any non-standard claim
+    [InlineData("email_verified")]      // the server says whether it verified an address
+    [InlineData("preferred_username")]  // an identifier the server owns
+    [InlineData("updated_at")]
+    public async Task Add_rejects_claims_a_user_may_not_assert(string type)
     {
         var model = Model(type: type, value: "x");
 
@@ -96,7 +100,34 @@ public class AccountClaimsModelTests
 
         result.Should().BeOfType<PageResult>();
         (await _db.UserClaims.CountAsync()).Should().Be(0);
-        PageTest.ModelErrors(model).Should().ContainSingle().Which.Should().Contain("managed by the server");
+        PageTest.ModelErrors(model).Should().ContainSingle().Which.Should().Contain("isn't a claim you can set");
+    }
+
+    [Theory]
+    [InlineData("name")]
+    [InlineData("email")]
+    [InlineData("birthdate")]
+    [InlineData("locale")]
+    public async Task Add_accepts_profile_claims(string type)
+    {
+        var model = Model(type: type, value: "x");
+
+        await model.OnPostAddAsync(CancellationToken.None);
+
+        (await _db.UserClaims.SingleAsync()).Type.Should().Be(type);
+    }
+
+    [Fact]
+    public async Task Add_refuses_a_second_value_for_a_single_valued_claim()
+    {
+        await Model(type: "nickname", value: "al").OnPostAddAsync(CancellationToken.None);
+
+        var second = Model(type: "nickname", value: "alex");
+        var result = await second.OnPostAddAsync(CancellationToken.None);
+
+        result.Should().BeOfType<PageResult>();
+        (await _db.UserClaims.SingleAsync()).Value.Should().Be("al");
+        PageTest.ModelErrors(second).Should().ContainSingle().Which.Should().Contain("already have a nickname");
     }
 
     [Fact]

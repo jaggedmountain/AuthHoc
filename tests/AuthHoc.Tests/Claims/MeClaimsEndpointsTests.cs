@@ -104,29 +104,30 @@ public class MeClaimsEndpointsTests : IClassFixture<ClaimsApiFixture>
             (Spa, "role", "admin"),
         ]);
 
-        var response = await _fx.AsUser(user.Id).PutAsJsonAsync(Route, new[] { new ClaimDto("nick", "al") });
+        var response = await _fx.AsUser(user.Id).PutAsJsonAsync(Route, new[] { new ClaimDto("nickname", "al") });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await ClaimsApiFixture.ReadClaimsAsync(response)).Should().Equal(new ClaimDto("nick", "al"));
+        (await ClaimsApiFixture.ReadClaimsAsync(response)).Should().Equal(new ClaimDto("nickname", "al"));
         (await _fx.StoredClaimsAsync(user.Id)).Should().BeEquivalentTo(
         [
-            (Constants.AuthHocClientId, "nick", "al"),
+            (Constants.AuthHocClientId, "nickname", "al"),
             (Spa, "role", "admin"),
         ]);
     }
 
     [Fact]
-    public async Task Patch_adds_to_own_set_ignoring_duplicates()
+    public async Task Patch_adds_to_own_set_ignoring_an_identical_claim()
     {
-        var user = await _fx.SeedUserAsync(claims: [(Constants.AuthHocClientId, "team", "a")]);
+        var user = await _fx.SeedUserAsync(claims: [(Constants.AuthHocClientId, "nickname", "al")]);
 
-        var response = await _fx.AsUser(user.Id).PatchAsJsonAsync(Route, new[] { new ClaimDto("team", "a"), new ClaimDto("team", "b") });
+        var response = await _fx.AsUser(user.Id)
+            .PatchAsJsonAsync(Route, new[] { new ClaimDto("nickname", "al"), new ClaimDto("locale", "en-GB") });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await _fx.StoredClaimsAsync(user.Id)).Should().BeEquivalentTo(
         [
-            (Constants.AuthHocClientId, "team", "a"),
-            (Constants.AuthHocClientId, "team", "b"),
+            (Constants.AuthHocClientId, "nickname", "al"),
+            (Constants.AuthHocClientId, "locale", "en-GB"),
         ]);
     }
 
@@ -206,5 +207,68 @@ public class MeClaimsEndpointsTests : IClassFixture<ClaimsApiFixture>
             new[] { new ClaimDto("t", new string('v', ClaimDto.MaxValueLength + 1)) });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("role")]
+    [InlineData("department")]
+    [InlineData("sub")]
+    [InlineData("preferred_username")]
+    [InlineData("email_verified")]
+    public async Task A_user_cannot_set_a_claim_outside_the_profile_set(string type)
+    {
+        var user = await _fx.SeedUserAsync();
+
+        var put = await _fx.AsUser(user.Id).PutAsJsonAsync(Route, new[] { new ClaimDto(type, "x") });
+        var patch = await _fx.AsUser(user.Id).PatchAsJsonAsync(Route, new[] { new ClaimDto(type, "x") });
+
+        put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        patch.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await put.Content.ReadAsStringAsync()).Should().Contain("only set these claims about yourself");
+        (await _fx.StoredClaimsAsync(user.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_client_may_still_set_any_claim_for_a_user()
+    {
+        // The restriction is on self-assertion only: a client is a separate authority over its own claims.
+        var user = await _fx.SeedUserAsync();
+
+        var response = await _fx.AsClient(Spa).PutAsJsonAsync(
+            $"/api/clients/{Spa}/users/{user.Id}/claims",
+            new[] { new ClaimDto("role", "admin"), new ClaimDto("department", "research"), new ClaimDto("email_verified", "true") });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _fx.StoredClaimsAsync(user.Id)).Should().BeEquivalentTo(
+        [
+            (Spa, "role", "admin"),
+            (Spa, "department", "research"),
+            (Spa, "email_verified", "true"),
+        ]);
+    }
+
+    [Fact]
+    public async Task Put_refuses_the_same_single_valued_claim_twice()
+    {
+        var user = await _fx.SeedUserAsync();
+
+        var response = await _fx.AsUser(user.Id)
+            .PutAsJsonAsync(Route, new[] { new ClaimDto("email", "a@example.test"), new ClaimDto("email", "b@example.test") });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("single value");
+        (await _fx.StoredClaimsAsync(user.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Patch_refuses_a_second_value_for_a_claim_already_held()
+    {
+        var user = await _fx.SeedUserAsync(claims: [(Constants.AuthHocClientId, "email", "a@example.test")]);
+
+        var response = await _fx.AsUser(user.Id).PatchAsJsonAsync(Route, new[] { new ClaimDto("email", "b@example.test") });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("already have a value");
+        (await _fx.StoredClaimsAsync(user.Id)).Should().BeEquivalentTo([(Constants.AuthHocClientId, "email", "a@example.test")]);
     }
 }

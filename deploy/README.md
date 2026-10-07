@@ -860,6 +860,31 @@ Authorization:
 
 `{userId}` accepts either the user Id or the username. Bodies are JSON arrays of `{ "type", "value" }`.
 
+### What a user may say about themselves
+
+A self-asserted claim is released to relying clients, so users are held to an allowlist — the standard
+profile and email claims, less the ones the server is authoritative for:
+
+```
+birthdate  email  family_name  gender  given_name  locale  middle_name
+name  nickname  picture  profile  website  zoneinfo
+```
+
+Anything else is refused (400 from `/api/me/claims`, a form error at `/Account/Claims`), and each of these
+holds a single value, so a second one is refused rather than silently ignored when the token is built.
+
+Three standard claims are deliberately absent. `preferred_username` is an identifier clients key on, and the
+server owns the username. `email_verified` means *the provider checked this*, so a user asserting it would be
+stating something about the server's own actions that clients then trust. `updated_at` is maintained, not typed.
+
+**Clients are not restricted.** A client may store any claim type for a user under its own `client_id`,
+including `role`, `email_verified` or anything custom — that is a separate authority, and composition still
+lets a client's claim override the user's. The list is derived from the claims AuthHoc's scopes can release,
+so adding a scope widens it automatically and a user can never set a claim no client could ever receive.
+
+> This is a tightening. Before, users could set any claim that was not explicitly reserved — including `role`
+> and arbitrary custom types. Existing stored claims are left alone; only new writes are checked.
+
 Using the sample seed (`svc-client` / `svc-secret-change-me-at-least-32-chars`, user `alice`):
 
 ```bash
