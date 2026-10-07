@@ -28,8 +28,9 @@ public static class SecurityServiceCollectionExtensions
             .ToList();
 
         var encryptor = new DataAtRestEncryptor(key, previous);
+        // No DataAtRestXmlDecryptor registration: Data Protection never resolves it from DI, but builds it through
+        // its own activator from the type named in each stored key — see that class.
         services.TryAddSingleton(encryptor);
-        services.TryAddSingleton<DataAtRestXmlDecryptor>();
 
         var builder = services.AddDataProtection().SetApplicationName("AuthHoc");
 

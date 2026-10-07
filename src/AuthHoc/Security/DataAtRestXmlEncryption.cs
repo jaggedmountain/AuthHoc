@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Microsoft.AspNetCore.DataProtection.XmlEncryption;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthHoc.Security;
 
@@ -26,9 +27,22 @@ public sealed class DataAtRestXmlEncryptor(DataAtRestEncryptor encryptor) : IXml
     }
 }
 
-/// <summary>Counterpart to <see cref="DataAtRestXmlEncryptor"/>; resolved by Data Protection through DI.</summary>
+/// <summary>Counterpart to <see cref="DataAtRestXmlEncryptor"/>.</summary>
+/// <remarks>
+/// Data Protection does not resolve this from DI: reading a stored key, it builds the decryptor named in the XML
+/// through its own activator, which only calls a constructor taking <see cref="IServiceProvider"/> or a
+/// parameterless one. Without the former, no key written to the database could be read back — every restart and
+/// every other replica lost the ring, signing everyone out. The process that created a key never noticed, because
+/// it keeps its own keys in memory already decrypted.
+/// </remarks>
 public sealed class DataAtRestXmlDecryptor(DataAtRestEncryptor encryptor) : IXmlDecryptor
 {
+    /// <summary>The constructor Data Protection's activator uses.</summary>
+    public DataAtRestXmlDecryptor(IServiceProvider services)
+        : this(services.GetRequiredService<DataAtRestEncryptor>())
+    {
+    }
+
     public XElement Decrypt(XElement encryptedElement)
     {
         ArgumentNullException.ThrowIfNull(encryptedElement);

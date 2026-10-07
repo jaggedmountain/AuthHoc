@@ -33,6 +33,15 @@ public class AppFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
 
+        // What Development does at startup and "Testing" otherwise skips: build every registration now. A service
+        // that can't be constructed — an ambiguous constructor, a scoped service in a singleton — then fails here
+        // rather than at the first `dotnet run`.
+        builder.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = true;
+            o.ValidateScopes = true;
+        });
+
         // Program.cs binds AppSettings from builder.Configuration before WAF's ConfigureAppConfiguration
         // callbacks run, so overrides must go in via UseSetting (host configuration) to be seen at all.
         var overrides = new Dictionary<string, string?>
