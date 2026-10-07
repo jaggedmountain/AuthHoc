@@ -28,7 +28,7 @@ GET {{base}}/.well-known/jwks
 ### Token (client_secret_basic — REST Client base64-encodes "id:secret")
 # @name svcToken
 POST {{oidc}}/token
-Authorization: Basic svc-client:svc-secret
+Authorization: Basic svc-client:svc-secret-change-me-at-least-32-chars
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=client_credentials&scope=api.read api.write
@@ -37,7 +37,7 @@ grant_type=client_credentials&scope=api.read api.write
 POST {{oidc}}/token
 Content-Type: application/x-www-form-urlencoded
 
-grant_type=client_credentials&scope=api.read&client_id=svc-client&client_secret=svc-secret
+grant_type=client_credentials&scope=api.read&client_id=svc-client&client_secret=svc-secret-change-me-at-least-32-chars
 
 ### ✗ Wrong secret → 401 invalid_client, with WWW-Authenticate
 POST {{oidc}}/token
@@ -48,14 +48,14 @@ grant_type=client_credentials
 
 ### ✗ Scope beyond what the client is allowed → 400 invalid_scope
 POST {{oidc}}/token
-Authorization: Basic svc-client:svc-secret
+Authorization: Basic svc-client:svc-secret-change-me-at-least-32-chars
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=client_credentials&scope=api.read authhoc.admin
 
 ### ✗ Grant the client isn't allowed → 400 unauthorized_client
 POST {{oidc}}/token
-Authorization: Basic svc-client:svc-secret
+Authorization: Basic svc-client:svc-secret-change-me-at-least-32-chars
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=refresh_token&refresh_token=anything
@@ -194,7 +194,7 @@ Authorization: Bearer {{refreshed.response.body.$.access_token}}
 ### Admin token
 # @name adminToken
 POST {{oidc}}/token
-Authorization: Basic admin-cli:admin-cli-secret-change-me
+Authorization: Basic admin-cli:admin-cli-secret-change-me-32-chars-min
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=client_credentials&scope=authhoc.admin

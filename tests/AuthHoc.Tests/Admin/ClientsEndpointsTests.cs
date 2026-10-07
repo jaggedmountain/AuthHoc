@@ -1,8 +1,11 @@
-using System.Net;
 using System.Net.Http.Json;
+using System.Net;
+using System.Text.Json;
 using AuthHoc.Admin;
+using AuthHoc.Data;
 using AuthHoc.Oidc.Extensions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthHoc.Tests.Admin;
 
@@ -270,5 +273,54 @@ public class ClientsEndpointsTests
         (await client.DeleteAsync($"{Clients}/svc/secrets/2")).StatusCode.Should().Be(HttpStatusCode.NotFound, "index shifted after removal");
         (await client.DeleteAsync($"{Clients}/svc/secrets/-1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.DeleteAsync($"{Clients}/ghost/secrets/0")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>A client the seed declares: every start re-applies its definition, so the Admin API must not edit it.</summary>
+    private static async Task<AppFactory> WithSeedManagedClientAsync(string id)
+    {
+        var factory = AdminTestHost.CreateFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
+        var client = Builders.AClient().WithId(id).WithSecretHash("x".Sha256Hex()).Build();
+        client.SeedManaged = true;
+        db.Clients.Add(client);
+        await db.SaveChangesAsync();
+        return factory;
+    }
+
+    [Fact]
+    public async Task Seed_managed_client_is_marked_in_the_dto()
+    {
+        using var factory = await WithSeedManagedClientAsync("seeded");
+        using var client = factory.AdminClient();
+
+        var json = await client.GetFromJsonAsync<JsonElement>($"{Clients}/seeded");
+
+        json.GetProperty("seedManaged").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Seed_managed_client_refuses_every_change_with_409()
+    {
+        using var factory = await WithSeedManagedClientAsync("seeded");
+        using var client = factory.AdminClient();
+
+        var attempts = new[]
+        {
+            await client.PutAsJsonAsync($"{Clients}/seeded", ValidClient("seeded")),
+            await client.DeleteAsync($"{Clients}/seeded"),
+            await client.PostAsJsonAsync($"{Clients}/seeded/secrets", new { description = "x" }),
+            await client.DeleteAsync($"{Clients}/seeded/secrets/0"),
+        };
+
+        foreach (var response in attempts)
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await response.Content.ReadAsStringAsync()).Should().Contain("seed configuration");
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
+        (await db.Clients.SingleAsync(c => c.Id == "seeded")).Secrets.Should().ContainSingle("nothing changed");
     }
 }

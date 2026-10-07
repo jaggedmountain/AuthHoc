@@ -26,6 +26,13 @@ public class Client
     public string IdTokenScopes { get; set; } = string.Empty;
     public ClientDurations Durations { get; set; } = new();
 
+    /// <summary>
+    /// Declared by the seed, which owns it: every start re-applies the seed's definition, so the Admin API refuses to
+    /// change it rather than accept an edit the next restart would silently undo. Cleared when the seed stops
+    /// declaring the client, which hands it over to the Admin API.
+    /// </summary>
+    public bool SeedManaged { get; set; }
+
     public bool IsPublic => Secrets.Count == 0;
 }
 

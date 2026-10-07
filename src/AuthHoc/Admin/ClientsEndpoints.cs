@@ -80,6 +80,8 @@ public static class ClientsEndpoints
         var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (client is null)
             return TypedResults.NotFound();
+        if (client.SeedManaged)
+            return SeedOwned(client);
 
         Apply(client, request, durations);
         await db.SaveChangesAsync(ct);
@@ -91,6 +93,8 @@ public static class ClientsEndpoints
         var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (client is null)
             return TypedResults.NotFound();
+        if (client.SeedManaged)
+            return SeedOwned(client);
 
         db.Grants.RemoveRange(await db.Grants.Where(g => g.ClientId == id).ToListAsync(ct));
         db.UserClaims.RemoveRange(await db.UserClaims.Where(c => c.ClientId == id).ToListAsync(ct));
@@ -113,6 +117,8 @@ public static class ClientsEndpoints
         var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (client is null)
             return TypedResults.NotFound();
+        if (client.SeedManaged)
+            return SeedOwned(client);
 
         var plaintext = StringHashing.RandomHandle(SecretBytes);
         client.Secrets =
@@ -137,12 +143,25 @@ public static class ClientsEndpoints
         var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (client is null || index < 0 || index >= client.Secrets.Count)
             return TypedResults.NotFound();
+        if (client.SeedManaged)
+            return SeedOwned(client);
 
         client.Secrets = [.. client.Secrets.Where((_, i) => i != index)];
         await db.SaveChangesAsync(ct);
 
         return TypedResults.NoContent();
     }
+
+    /// <summary>
+    /// The seed re-applies a client's whole definition on every start, so an edit here would be silently undone at
+    /// the next restart. Refused instead, saying where the change belongs.
+    /// </summary>
+    private static IResult SeedOwned(Client client) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Managed by the seed",
+            detail: $"Client '{client.Id}' is declared in the seed configuration, which owns it. Change it there and " +
+                    "redeploy; to manage it here instead, remove it from the seed.");
 
     /// <summary>Validates everything except Id and returns the normalized durations (null members = keep defaults).</summary>
     private static ClientDurations Validate(AdminValidation v, ClientRequest request)
@@ -192,6 +211,7 @@ public static class ClientsEndpoints
         c.RequirePkce,
         c.SkipConsent,
         c.IdTokenScopes,
+        c.SeedManaged,
         new ClientDurationsDto(
             c.Durations.Code,
             c.Durations.AccessToken,

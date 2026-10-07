@@ -68,6 +68,9 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("SeedManaged")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("SkipConsent")
                         .HasColumnType("boolean");
 

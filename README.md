@@ -21,12 +21,12 @@ docker compose -f deploy/docker-compose.postgres.yml up --build   # same, backed
 
 Sample accounts from `src/AuthHoc/seed.example.json`: `admin` / `admin-password-change-me` (role
 `admin`), `alice` / `alice-password-change-me`; public client `spa` (PKCE, redirect
-`http://localhost:3000/cb`); confidential client `svc-client` / `svc-secret` (`client_credentials`,
+`http://localhost:3000/cb`); confidential client `svc-client` / `svc-secret-change-me-at-least-32-chars` (`client_credentials`,
 scopes `api.read api.write`).
 
 ```bash
 curl -s localhost:5000/.well-known/openid-configuration | jq .issuer
-TOKEN=$(curl -s -u svc-client:svc-secret -d grant_type=client_credentials -d scope=api.read localhost:5000/oidc/token | jq -r .access_token)
+TOKEN=$(curl -s -u svc-client:svc-secret-change-me-at-least-32-chars -d grant_type=client_credentials -d scope=api.read localhost:5000/oidc/token | jq -r .access_token)
 curl -s -H "Authorization: Bearer $TOKEN" localhost:5000/api/clients/svc-client/users/alice/claims
 ```
 

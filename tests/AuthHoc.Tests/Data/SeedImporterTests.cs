@@ -51,7 +51,7 @@ public class SeedImporterTests
             {
                 Id = "svc",
                 Name = "Service",
-                Secrets = ["svc-secret", "{hash}" + "other".Sha256Hex()],
+                Secrets = ["svc-secret-0123456789-abcdefghijklmn", "{hash}" + "other".Sha256Hex()],
                 AllowedGrants = "client_credentials",
                 AllowedScopes = "api.read api.write",
                 SkipConsent = true,
@@ -119,7 +119,7 @@ public class SeedImporterTests
         spa.PostLogoutRedirectUris.Should().Equal("http://localhost:3000/");
         spa.Durations.AccessToken.Should().Be("1h");
         var svc = clients[1];
-        svc.Secrets.Select(s => s.Value).Should().Equal("svc-secret".Sha256Hex(), "other".Sha256Hex());
+        svc.Secrets.Select(s => s.Value).Should().Equal("svc-secret-0123456789-abcdefghijklmn".Sha256Hex(), "other".Sha256Hex());
         svc.Secrets.Should().AllSatisfy(s => s.Kind.Should().Be(SecretKind.Sha256));
         svc.SkipConsent.Should().BeTrue();
         svc.Durations.AccessToken.Should().Be("2h");
@@ -287,14 +287,14 @@ public class SeedImporterTests
     [Fact]
     public async Task Client_reimport_overwrites_fields_and_rehashing_is_stable()
     {
-        await Import(new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = ["s1"], RedirectUris = ["https://a/cb"] }] });
+        await Import(new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = ["svc-secret-0123456789-abcdefghijklmn"], RedirectUris = ["https://a/cb"] }] });
 
-        var result = await Import(new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = ["s1", "s2"], RedirectUris = ["https://b/cb"], Enabled = false }] });
+        var result = await Import(new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = ["svc-secret-0123456789-abcdefghijklmn", "second-secret-0123456789-abcdefghij"], RedirectUris = ["https://b/cb"], Enabled = false }] });
 
         result.Should().Be(new SeedImportResult(0, 1));
         using var db = Db();
         var client = await db.Clients.SingleAsync();
-        client.Secrets.Select(s => s.Value).Should().Equal("s1".Sha256Hex(), "s2".Sha256Hex());
+        client.Secrets.Select(s => s.Value).Should().Equal("svc-secret-0123456789-abcdefghijklmn".Sha256Hex(), "second-secret-0123456789-abcdefghij".Sha256Hex());
         client.RedirectUris.Should().Equal("https://b/cb");
         client.Enabled.Should().BeFalse();
     }
@@ -349,7 +349,7 @@ public class SeedImporterTests
     {
         var act = () => Import(new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = [""] }] });
 
-        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*secret is empty*");
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*exactly one of Value, Hash, FromFile or FromEnv*");
     }
 
     [Fact]
@@ -358,5 +358,59 @@ public class SeedImporterTests
         var result = await Import(new SeedModel());
 
         result.Should().Be(SeedImportResult.Empty);
+    }
+
+    private const string Owned = "owned-secret-0123456789-abcdefghijklm";
+
+    [Fact]
+    public async Task Seeded_clients_are_owned_by_the_seed()
+    {
+        await Import(new SeedModel { Clients = [new SeedClient { Id = "owned", Secrets = [Owned] }] });
+
+        using var db = Db();
+        (await db.Clients.SingleAsync(c => c.Id == "owned")).SeedManaged.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_client_the_seed_stops_declaring_is_handed_to_the_admin_api()
+    {
+        await Import(new SeedModel { Clients = [new SeedClient { Id = "a" }, new SeedClient { Id = "b" }] });
+
+        await Import(new SeedModel { Clients = [new SeedClient { Id = "a" }] });
+
+        using var db = Db();
+        (await db.Clients.SingleAsync(c => c.Id == "a")).SeedManaged.Should().BeTrue();
+        (await db.Clients.SingleAsync(c => c.Id == "b")).SeedManaged.Should().BeFalse("the seed no longer declares it");
+    }
+
+    [Fact]
+    public async Task Clients_created_through_the_admin_api_are_never_claimed()
+    {
+        using (var db = Db())
+        {
+            db.Clients.Add(Builders.AClient().WithId("hand-made").Build());
+            await db.SaveChangesAsync();
+        }
+
+        await Import(new SeedModel { Clients = [new SeedClient { Id = "owned", Secrets = [Owned] }] });
+
+        using var check = Db();
+        (await check.Clients.SingleAsync(c => c.Id == "hand-made")).SeedManaged.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Seeded_secret_expiry_and_description_reach_the_client()
+    {
+        var expires = new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        await Import(new SeedModel
+        {
+            Clients = [new SeedClient { Id = "rotating", Secrets = [Owned, new SeedSecret { Hash = Owned.Sha256Hex(), Description = "old", ExpiresAt = expires }] }],
+        });
+
+        using var db = Db();
+        var secrets = (await db.Clients.SingleAsync(c => c.Id == "rotating")).Secrets;
+        secrets.Should().HaveCount(2);
+        secrets[1].Should().BeEquivalentTo(new { Description = "old", ExpiresAt = (DateTimeOffset?)expires });
     }
 }

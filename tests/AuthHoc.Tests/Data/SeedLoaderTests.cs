@@ -124,4 +124,18 @@ public class SeedLoaderTests : IDisposable
         seed.Resources.Should().NotBeEmpty();
         seed.Claims.Should().NotBeEmpty();
     }
+
+    [Fact]
+    public void Secret_FromFile_is_resolved_relative_to_content_root_and_absolute_paths_are_kept()
+    {
+        var inline = new SeedModel
+        {
+            Clients = [new SeedClient { Id = "c", Secrets = [new SeedSecret { FromFile = "secrets/c" }, new SeedSecret { FromFile = "/run/secrets/c" }] }],
+        };
+
+        var secrets = new SeedLoader(new SeedOptions { Inline = inline }, _env).Load()!.Clients.Single().Secrets;
+
+        secrets[0].FromFile.Should().Be(Path.Combine(_root, "secrets/c"));
+        secrets[1].FromFile.Should().Be("/run/secrets/c");
+    }
 }

@@ -65,6 +65,7 @@ public sealed record ClientDto(
     bool RequirePkce,
     bool SkipConsent,
     string IdTokenScopes,
+    bool SeedManaged,
     ClientDurationsDto Durations);
 
 /// <summary>

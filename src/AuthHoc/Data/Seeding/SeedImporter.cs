@@ -17,8 +17,10 @@ namespace AuthHoc.Data.Seeding;
 ///     the stored hash does not already verify it (so re-imports are no-ops); <c>{hash}…</c> is stored verbatim without the
 ///     prefix. A <c>Totp</c> secret is DataProtection-wrapped (purpose <see cref="TotpProtectorPurpose"/>) and enables
 ///     TOTP. Null <c>Password</c> / <c>Totp</c> leave the existing credential untouched.</item>
-///   <item>Clients and resources match by <c>Id</c> and are fully overwritten. Plaintext secrets become sha256 hex;
-///     <c>{hash}…</c> is kept as-is.</item>
+///   <item>Clients and resources match by <c>Id</c> and are fully overwritten. Secrets are resolved by
+///     <see cref="SeedSecretResolver"/> (plaintext of at least 32 characters, a SHA-256 hash, a file or an environment
+///     variable). Seeded clients are marked <see cref="Client.SeedManaged"/>; one the seed stops declaring is released
+///     to the Admin API.</item>
 ///   <item>Claims reference users by <c>Username</c>, are resolved to <c>UserId</c>, and are added only when the
 ///     (UserId, ClientId, Type, Value) tuple does not exist. Never removed.</item>
 /// </list>
@@ -46,6 +48,7 @@ public sealed class SeedImporter(
 
         foreach (var seedClient in seed.Clients)
             await UpsertClientAsync(seedClient, cancellationToken);
+        await ReleaseUndeclaredClientsAsync(seed, cancellationToken);
 
         foreach (var seedResource in seed.Resources)
             await UpsertResourceAsync(seedResource, cancellationToken);
@@ -168,7 +171,8 @@ public sealed class SeedImporter(
 
         client.Name = seed.Name ?? string.Empty;
         client.Enabled = seed.Enabled;
-        client.Secrets = seed.Secrets.Select(ToSecret).ToList();
+        client.Secrets = seed.Secrets.Select((secret, i) => SeedSecretResolver.Resolve(seed.Id, i, secret)).ToList();
+        client.SeedManaged = true;
         client.RedirectUris = [.. seed.RedirectUris];
         client.PostLogoutRedirectUris = [.. seed.PostLogoutRedirectUris];
         client.AllowedGrants = seed.AllowedGrants ?? string.Empty;
@@ -179,13 +183,19 @@ public sealed class SeedImporter(
         client.Durations = Copy(seed.Durations ?? new ClientDurations());
     }
 
-    private static ClientSecret ToSecret(string secret)
+    /// <summary>
+    /// The seed owns exactly the clients it declares. One it used to declare and no longer does is handed over to the
+    /// Admin API, rather than staying locked against edits nothing will ever re-apply.
+    /// </summary>
+    private async Task ReleaseUndeclaredClientsAsync(SeedModel seed, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(secret))
-            throw new InvalidOperationException("Seed client secret is empty.");
-
-        var value = TryStripHashPrefix(secret, out var hashed) ? hashed : secret.Sha256Hex();
-        return new ClientSecret { Kind = SecretKind.Sha256, Value = value };
+        var declared = seed.Clients.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var released = await db.Clients.Where(c => c.SeedManaged).ToListAsync(ct);
+        foreach (var client in released.Where(c => !declared.Contains(c.Id)))
+        {
+            client.SeedManaged = false;
+            logger.LogInformation("Client {ClientId} is no longer in the seed; it is now managed through the Admin API.", client.Id);
+        }
     }
 
     private static ClientDurations Copy(ClientDurations d) => new()

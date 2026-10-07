@@ -176,7 +176,7 @@ example; the shape is `SeedModel` in `src/AuthHoc/Data/Seeding/SeedModel.cs`:
       "Id": "spa",                       // required = client_id
       "Name": "Sample SPA",
       "Enabled": true,
-      "Secrets": [],                     // plaintext or {hash}sha256hex; empty list = public client
+      "Secrets": [],                     // see "Client secrets" below; empty list = public client
       "RedirectUris": [ "http://localhost:3000/cb" ],
       "PostLogoutRedirectUris": [ "http://localhost:3000/" ],
       "AllowedGrants": "authorization_code refresh_token",   // + client_credentials,
@@ -210,11 +210,57 @@ example; the shape is `SeedModel` in `src/AuthHoc/Data/Seeding/SeedModel.cs`:
 Hashing rules:
 
 - `Users[].Password` is hashed with ASP.NET Core `PasswordHasher` on import.
-- `Clients[].Secrets[]` are stored as SHA-256.
-- A value that already starts with `{hash}` is stored as-is (minus the prefix) and never re-hashed. Use
-  this to keep plaintext out of seed files: `"Secrets": ["{hash}<sha256 hex of the secret>"]`,
-  `"Password": "{hash}<PasswordHasher output>"`. Generate a secret hash with
-  `printf %s 'svc-secret' | sha256sum`.
+- `Users[].Password` that starts with `{hash}` is stored as-is (minus the prefix): `"{hash}<PasswordHasher output>"`.
+- Client secrets: see below.
+
+### Client secrets
+
+Only a SHA-256 of a client secret is ever stored. Each entry in `Secrets` names one source:
+
+```jsonc
+"Secrets": [
+  "plaintext-of-at-least-32-characters…",                    // plaintext
+  "{hash}9f86d081884c7d65…",                                  // SHA-256 hex, short form
+  { "Hash": "9f86d081884c7d65…" },                            // SHA-256 hex
+  { "FromFile": "/run/secrets/orders-api" },                  // a mounted Docker / Kubernetes secret
+  { "FromEnv": "ORDERS_API_CLIENT_SECRET" },                  // an environment variable
+  { "Hash": "…", "Description": "2026-07", "ExpiresAt": "2026-10-20T00:00:00Z" }  // any form + metadata
+]
+```
+
+The same forms work from configuration: `Seed__Inline__Clients__0__Secrets__0=<plaintext>` or
+`Seed__Inline__Clients__0__Secrets__0__FromFile=/run/secrets/orders-api`. A relative `FromFile` is taken
+from the content root, like `Seed:File`. Anything wrong — a missing file or variable, a malformed hash,
+two sources in one entry — stops startup with a message naming the client.
+
+- **Plaintext must be at least 32 characters.** The stored hash is unsalted, which only holds up for random
+  secrets; generate one with `openssl rand -base64 32`. Hashes can't be checked, so seeding a `Hash` is
+  taken to mean a generated secret.
+- **Hashes may be either case.** They are lowered on import — PowerShell's `Get-FileHash` prints upper case.
+  Compute one with `printf %s "$SECRET" | sha256sum`.
+
+**Deploying AuthHoc and its clients together.** Give the client the plaintext and AuthHoc only the hash:
+
+1. The pipeline generates a secret once (`openssl rand -base64 32`) and keeps it in the secret store.
+2. The client app is deployed with the plaintext.
+3. AuthHoc's seed holds `{ "Hash": "<sha256 of it>" }`.
+
+AuthHoc's configuration then holds nothing that can authenticate as the client, so its seed can live in git
+with the rest of the deployment; only the client's deployment reads the secret store. To keep the plaintext
+out of the pipeline entirely, mount it for AuthHoc too and use `FromFile`.
+
+**Rotating without downtime.** Seed the new secret alongside the old one — the list allows several — with
+an `ExpiresAt` on the old. Deploy the clients with the new secret; remove the old entry once they're all on it.
+
+**The seed owns the clients it declares.** Every start re-applies the seed's definition of a client, so the
+Admin API refuses to change one (409, with `"seedManaged": true` on the client) rather than accept an edit
+the next restart would undo. Change it in the seed and redeploy. A client the seed stops declaring is
+handed over to the Admin API on the next start.
+
+**Several replicas: seed once.** Nothing stops replicas seeding at the same moment. Run the seed as a
+one-off — `Database__InitOnly=true` as a pipeline step or init container, with the full seed — and start
+the serving replicas without one. Serving replicas without a seed leave ownership exactly as the last
+seed run set it.
 
 Inline seeding from environment variables works for small setups:
 
@@ -746,13 +792,13 @@ Authorization:
 
 `{userId}` accepts either the user Id or the username. Bodies are JSON arrays of `{ "type", "value" }`.
 
-Using the sample seed (`svc-client` / `svc-secret`, user `alice`):
+Using the sample seed (`svc-client` / `svc-secret-change-me-at-least-32-chars`, user `alice`):
 
 ```bash
 BASE=http://localhost:5000        # or :8080 in Docker
 
 # 1. client_credentials token for the service client
-TOKEN=$(curl -s -u svc-client:svc-secret -d grant_type=client_credentials -d scope=api.read \
+TOKEN=$(curl -s -u svc-client:svc-secret-change-me-at-least-32-chars -d grant_type=client_credentials -d scope=api.read \
         $BASE/oidc/token | jq -r .access_token)
 
 # 2. list svc-client's claims about alice

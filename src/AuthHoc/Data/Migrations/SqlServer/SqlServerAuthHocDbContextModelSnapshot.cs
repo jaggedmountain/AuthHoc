@@ -68,6 +68,9 @@ namespace AuthHoc.Data.Migrations.SqlServer
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("SeedManaged")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("SkipConsent")
                         .HasColumnType("bit");
 

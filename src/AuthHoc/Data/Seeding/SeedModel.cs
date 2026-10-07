@@ -34,8 +34,10 @@ public sealed class SeedClient
     public required string Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
-    /// <summary>Plaintext secrets (or {hash}-prefixed sha256 hex).</summary>
-    public List<string> Secrets { get; set; } = [];
+    /// <summary>
+    /// Plaintext strings, <c>{hash}</c>-prefixed hex, or objects naming one source — see <see cref="SeedSecret"/>.
+    /// </summary>
+    public List<SeedSecret> Secrets { get; set; } = [];
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
     public string AllowedGrants { get; set; } = Constants.GrantTypes.AuthorizationCode;

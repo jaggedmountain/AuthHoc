@@ -90,7 +90,7 @@ public class DatabaseInitializerTests
     [Fact]
     public async Task InitializeAsync_is_idempotent_across_runs()
     {
-        var seed = new SeedOptions { Inline = new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = ["s"] }] } };
+        var seed = new SeedOptions { Inline = new SeedModel { Clients = [new SeedClient { Id = "c", Secrets = ["svc-secret-0123456789-abcdefghijklmn"] }] } };
         using var services = BuildServices(new DatabaseOptions { ConnectionString = $"memory://{Guid.NewGuid():n}" }, seed);
         var initializer = (DatabaseInitializer)services.GetRequiredService<IHostedService>();
 
@@ -137,7 +137,7 @@ public class DatabaseInitializerTests
             ["Seed:Inline:Users:0:Password"] = "cfg-password-123",
             ["Seed:Inline:Users:0:Status"] = "Disabled",
             ["Seed:Inline:Clients:0:Id"] = "cfg-client",
-            ["Seed:Inline:Clients:0:Secrets:0"] = "cfg-secret",
+            ["Seed:Inline:Clients:0:Secrets:0"] = "cfg-secret-0123456789-abcdefghijklmn",
             ["Seed:Inline:Resources:0:Id"] = "api",
             ["Seed:Inline:Resources:0:Scopes:0:Name"] = "api.read",
             ["Seed:Inline:Claims:0:Username"] = "cfg-user",
@@ -150,7 +150,8 @@ public class DatabaseInitializerTests
         settings.Seed.Inline.Should().NotBeNull();
         var inline = settings.Seed.Inline!;
         inline.Users.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Username = "cfg-user", Password = "cfg-password-123", Status = UserStatus.Disabled });
-        inline.Clients.Should().ContainSingle().Which.Secrets.Should().Equal("cfg-secret");
+        // A plain configuration value still binds, through SeedSecret's TypeConverter.
+        inline.Clients.Should().ContainSingle().Which.Secrets.Should().ContainSingle().Which.Value.Should().Be("cfg-secret-0123456789-abcdefghijklmn");
         inline.Resources.Should().ContainSingle().Which.Scopes.Should().ContainSingle().Which.Name.Should().Be("api.read");
         inline.Claims.Should().ContainSingle().Which.Value.Should().Be("Cfg");
     }
@@ -168,7 +169,7 @@ public class DatabaseInitializerTests
             Inline = new SeedModel
             {
                 Users = [new SeedUser { Username = "cfg-user", Password = "cfg-password-123" }],
-                Clients = [new SeedClient { Id = "cfg-client", Secrets = ["cfg-secret"] }],
+                Clients = [new SeedClient { Id = "cfg-client", Secrets = ["cfg-secret-0123456789-abcdefghijklmn"] }],
             },
         };
         using var factory = new AppFactory
