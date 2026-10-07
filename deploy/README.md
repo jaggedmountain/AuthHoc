@@ -727,9 +727,15 @@ Users with the `admin` role get an **Admin** link in the header, leading to `/Ad
 | Sessions | Who is signed in: methods used, when they signed in, last seen, IP and browser; your own marked "you" |
 | Invitations | Every invitation and its state, and a form to generate one — the link and code are shown once |
 
-The pages are read-only apart from generating invitations. Approving accounts, revoking grants and managing
-clients stay with the Admin API (§2). Anyone else signed in gets an access-denied page; anyone not signed in
-is sent to sign in.
+Two actions besides generating invitations:
+
+- **Revoke** a grant. A refresh token takes its whole rotation chain with it — and so every access token issued
+  from that chain, which the bearer handler then refuses. A code, consent or device request is revoked alone.
+- **End** a session. Its cookie is refused from the next request, and the grants issued during it are revoked
+  too, so the user can't carry on through an app on a refresh token. Ending your own session signs you out.
+
+Both are logged with the acting admin's name. Approving accounts and managing clients stay with the Admin
+API (§2). Anyone else signed in gets an access-denied page; anyone not signed in is sent to sign in.
 
 **Sessions are recorded.** A session is still just the signed cookie, but each sign-in now also writes a row
 — whichever way the user signed in — that sign-out marks ended. Last-seen is updated at most every five

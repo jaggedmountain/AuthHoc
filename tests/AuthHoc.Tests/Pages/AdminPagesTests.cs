@@ -170,4 +170,69 @@ public class AdminPagesTests : IDisposable
         stored.TokenHash.Should().NotBe(token).And.Be(AuthHoc.Oidc.Extensions.StringHashing.Sha256Hex(token));
         (await browser.GetStringAsync("/Admin/Invitations")).Should().NotContain(token, "the token is shown once");
     }
+
+    // ---- what admins can do ----
+
+    private void AddGrant(string id, GrantKind kind, string? sessionId = null, string? chainId = null) =>
+        InDb(db =>
+        {
+            db.Grants.Add(new Grant
+            {
+                Id = id, Kind = kind, ClientId = "admin-view-client", UserId = "u-member", SessionId = sessionId,
+                ChainId = chainId, CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
+            });
+            return db.SaveChanges();
+        });
+
+    private DateTimeOffset? RevokedAt(string grantId) => InDb(db => db.Grants.AsNoTracking().Single(g => g.Id == grantId).RevokedAt);
+
+    [Fact]
+    public async Task Ending_a_session_refuses_its_cookie_and_revokes_its_grants()
+    {
+        using var member = await SignedIn("member");
+        var sid = InDb(db => db.Sessions.AsNoTracking().Single(s => s.UserId == "u-member").Id);
+        AddGrant("code-root", GrantKind.Code, sid);
+        AddGrant("refresh-1", GrantKind.Refresh, sid, chainId: "code-root");
+        AddGrant("other-session", GrantKind.Refresh, "some-other-session");
+        using var admin = await SignedIn("root");
+
+        var response = await PostForm(admin, "/Admin/Sessions", "End", new() { ["id"] = sid });
+
+        response.Headers.Location!.OriginalString.Should().Be("/Admin/Sessions");
+        (await admin.GetStringAsync("/Admin/Sessions")).Should().Contain("Session ended");
+        (await member.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.Redirect, "the member's cookie is refused");
+        RevokedAt("code-root").Should().NotBeNull();
+        RevokedAt("refresh-1").Should().NotBeNull();
+        RevokedAt("other-session").Should().BeNull("only that session's grants go");
+    }
+
+    [Fact]
+    public async Task Revoking_a_refresh_token_takes_its_whole_chain()
+    {
+        AddGrant("chain-root", GrantKind.Code);
+        AddGrant("chain-refresh", GrantKind.Refresh, chainId: "chain-root");
+        AddGrant("unrelated", GrantKind.Refresh, chainId: "elsewhere");
+        using var admin = await SignedIn("root");
+
+        var response = await PostForm(admin, "/Admin/Grants", "Revoke", new() { ["id"] = "chain-refresh" });
+
+        response.Headers.Location!.OriginalString.Should().Be("/Admin/Grants");
+        RevokedAt("chain-refresh").Should().NotBeNull();
+        RevokedAt("chain-root").Should().NotBeNull("access tokens name the root, so revoking it kills them");
+        RevokedAt("unrelated").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Members_cannot_use_the_actions()
+    {
+        AddGrant("guarded", GrantKind.Refresh);
+        using var member = await SignedIn("member");
+        var token = Token.Match(await member.GetStringAsync("/Account")).Groups[1].Value;
+
+        var response = await member.PostAsync("/Admin/Grants?handler=Revoke",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = "guarded", ["__RequestVerificationToken"] = token }));
+
+        response.Headers.Location!.AbsolutePath.Should().Be("/AccessDenied");
+        RevokedAt("guarded").Should().BeNull();
+    }
 }

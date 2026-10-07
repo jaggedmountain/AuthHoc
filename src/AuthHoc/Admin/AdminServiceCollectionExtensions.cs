@@ -1,4 +1,5 @@
 using AuthHoc;
+using AuthHoc.Admin;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -8,6 +9,7 @@ public static class AdminServiceCollectionExtensions
     public static IServiceCollection AddAdmin(this IServiceCollection services, AdminOptions options)
     {
         services.AddSingleton(options);
+        services.AddScoped<AdminRevocation>();
         return services;
     }
 }

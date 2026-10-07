@@ -5,6 +5,10 @@
 }
 <h1 class="text-xl font-semibold">Grants</h1>
 <div class="mt-4"><partial name="_AdminNav" /></div>
+@if (Model.Message is not null)
+{
+    <p class="alert-info mt-4" role="status">@Model.Message</p>
+}
 <p class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
     @Model.Total live — not yet spent, revoked or expired.@(Model.Total > Model.Grants.Count ? $" Showing the newest {Model.Grants.Count}." : "")
 </p>
@@ -14,7 +18,7 @@
     <div class="mt-4 overflow-x-auto">
         <table class="w-full text-left text-sm">
             <thead class="text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                <tr><th class="py-2 pr-4">Kind</th><th class="py-2 pr-4">User</th><th class="py-2 pr-4">Client</th><th class="py-2 pr-4">Scope</th><th class="py-2 pr-4">Created</th><th class="py-2">Expires</th></tr>
+                <tr><th class="py-2 pr-4">Kind</th><th class="py-2 pr-4">User</th><th class="py-2 pr-4">Client</th><th class="py-2 pr-4">Scope</th><th class="py-2 pr-4">Created</th><th class="py-2 pr-4">Expires</th><th class="py-2"><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
             @foreach (var g in Model.Grants)
@@ -25,7 +29,13 @@
                     <td class="py-2 pr-4 font-mono text-xs">@g.ClientId</td>
                     <td class="py-2 pr-4 font-mono text-xs">@g.Scope</td>
                     <td class="py-2 pr-4 text-xs" title="@AdminFormat.When(g.CreatedAt)">@AdminFormat.Ago(g.CreatedAt, Model.Now)</td>
-                    <td class="py-2 text-xs">@AdminFormat.When(g.ExpiresAt)</td>
+                    <td class="py-2 pr-4 text-xs">@AdminFormat.When(g.ExpiresAt)</td>
+                    <td class="py-2 text-right">
+                        <form method="post" asp-page-handler="Revoke">
+                            <input type="hidden" name="id" value="@g.Id" />
+                            <button type="submit" class="text-xs text-danger-700 hover:underline dark:text-danger-300">Revoke</button>
+                        </form>
+                    </td>
                 </tr>
             }
             </tbody>
