@@ -70,7 +70,7 @@ public class SessionRecorderTests
     {
         var options = new AuthenticationOptions { CookieLifetimeMinutes = 60 };
         var now = _time.GetUtcNow();
-        var retention = SessionHousekeeping.Retention;
+        var retention = Housekeeping.Retention;
         AddSession("active", now);
         AddSession("recently-ended", now, ended: now - TimeSpan.FromDays(1));
         AddSession("long-ended", now, ended: now - retention - TimeSpan.FromMinutes(1));
@@ -78,8 +78,8 @@ public class SessionRecorderTests
         AddSession("long-idle", now - TimeSpan.FromMinutes(60) - retention - TimeSpan.FromMinutes(5));
 
         var services = new ServiceCollection().AddScoped(_ => Db()).BuildServiceProvider();
-        var removed = await new SessionHousekeeping(services.GetRequiredService<IServiceScopeFactory>(), options, _time,
-            NullLogger<SessionHousekeeping>.Instance).PruneAsync(default);
+        var removed = await new Housekeeping(services.GetRequiredService<IServiceScopeFactory>(), options, _time,
+            NullLogger<Housekeeping>.Instance).PruneSessionsAsync(default);
 
         removed.Should().Be(2);
         using var db = Db();

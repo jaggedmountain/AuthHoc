@@ -742,6 +742,11 @@ API (§2). Anyone else signed in gets an access-denied page; anyone not signed i
 minutes rather than on every request. A cookie whose session was ended is refused even if it survives
 somewhere. Rows are deleted seven days after they stop mattering: ended, or idle past the cookie lifetime.
 
+**Expired grants are pruned too**, by the same hourly job. A grant is kept for seven days plus the longest
+access-token lifetime any client has, past its own expiry, because grants are where revocation is recorded:
+an access token names its chain's root grant, and is refused once that root is revoked. A root also stays as
+long as any grant in its chain does. Superseded or revoked consents go seven days after they were replaced.
+
 ## 11. Device flow
 
 For input-constrained clients — a TV app, a CLI, anything without a browser. RFC 8628. The device gets two

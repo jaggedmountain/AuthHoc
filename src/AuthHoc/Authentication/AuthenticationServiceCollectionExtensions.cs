@@ -39,7 +39,7 @@ public static class AuthenticationServiceCollectionExtensions
         services.AddSingleton<PasswordPolicy>();
         services.AddScoped<IPasswordSignIn, PasswordSignIn>();
         services.AddScoped<SessionRecorder>();
-        services.AddHostedService<SessionHousekeeping>();
+        services.AddHostedService<Housekeeping>();
 
         services.AddSingleton<TotpSecretProtector>();
         services.AddScoped<ITotpService, TotpService>();
