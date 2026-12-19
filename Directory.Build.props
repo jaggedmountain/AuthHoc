@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets Directory.Packages.props override vulnerable transitive dependencies (see "security pin" there). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <!-- Must stay false: Microsoft.Data.SqlClient refuses to open a connection in globalization-invariant
          mode ("Globalization Invariant Mode is not supported"), so SQL Server support depends on ICU. The
          Debian-based aspnet image ships it; an Alpine base would need the icu-libs package. -->
