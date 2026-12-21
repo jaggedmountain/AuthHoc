@@ -17,6 +17,36 @@ public sealed class AuthenticationOptions
     public PasskeyOptions Passkey { get; set; } = new();
     public RegistrationOptions Registration { get; set; } = new();
     public InvitationOptions Invitation { get; set; } = new();
+    public LockoutOptions Lockout { get; set; } = new();
+    public RateLimitOptions RateLimit { get; set; } = new();
+}
+
+/// <summary>
+/// Per-account defence against guessing. Failed password and TOTP attempts share one counter, and only a completed
+/// sign-in resets it — passing the password step alone does not, or an attacker holding the password could reset the
+/// count between rounds of TOTP guesses.
+/// </summary>
+public sealed class LockoutOptions
+{
+    /// <summary>Consecutive failures that lock the account. 0 turns lockout off.</summary>
+    public int MaxFailedAttempts { get; set; } = 5;
+
+    public int DurationMinutes { get; set; } = 15;
+}
+
+/// <summary>
+/// Per-client-IP limit on the endpoints that check a secret: the login, TOTP and device-code pages and the token
+/// endpoint. Complements <see cref="LockoutOptions"/>, which cannot see guessing spread across many accounts.
+/// Behind a proxy the client IP is only right once <c>Proxy:UseForwardedHeaders</c> is configured.
+/// </summary>
+public sealed class RateLimitOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Requests allowed per IP per <see cref="WindowSeconds"/>, per endpoint group.</summary>
+    public int PermitLimit { get; set; } = 20;
+
+    public int WindowSeconds { get; set; } = 60;
 }
 
 public sealed class RegistrationOptions

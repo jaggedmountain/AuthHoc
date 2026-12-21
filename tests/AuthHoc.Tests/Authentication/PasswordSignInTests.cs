@@ -23,7 +23,7 @@ public class PasswordSignInTests
         var db = DbContextFactory.Create();
         db.Users.AddRange(users);
         await db.SaveChangesAsync();
-        return (new PasswordSignIn(db, Hasher, new AuthenticationOptions()), db);
+        return (new PasswordSignIn(db, Hasher, new AuthenticationOptions(), FakeTime.At()), db);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class PasswordSignInTests
         var hasher = Substitute.For<IPasswordHasher<User>>();
         hasher.VerifyHashedPassword(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>())
             .Returns(PasswordVerificationResult.Failed);
-        var signIn = new PasswordSignIn(DbContextFactory.Create(), hasher, new AuthenticationOptions());
+        var signIn = new PasswordSignIn(DbContextFactory.Create(), hasher, new AuthenticationOptions(), FakeTime.At());
 
         await signIn.VerifyAsync("nobody", "whatever", CancellationToken.None);
 
@@ -99,7 +99,7 @@ public class PasswordSignInTests
         var db = DbContextFactory.Create();
         db.Users.Add(Builders.AUser().WithUsername("certonly").Build());
         await db.SaveChangesAsync();
-        var signIn = new PasswordSignIn(db, hasher, new AuthenticationOptions());
+        var signIn = new PasswordSignIn(db, hasher, new AuthenticationOptions(), FakeTime.At());
 
         var result = await signIn.VerifyAsync("certonly", "anything", CancellationToken.None);
 
@@ -139,7 +139,7 @@ public class PasswordSignInTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var result = await new PasswordSignIn(db, hasher, new AuthenticationOptions()).VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+        var result = await new PasswordSignIn(db, hasher, new AuthenticationOptions(), FakeTime.At()).VerifyAsync("alice", "correct horse battery", CancellationToken.None);
 
         result.Status.Should().Be(SignInStatus.Ok);
         (await db.Users.FindAsync(user.Id))!.PasswordHash.Should().Be("new-hash").And.NotBe(original);
@@ -150,7 +150,7 @@ public class PasswordSignInTests
         var db = DbContextFactory.Create();
         db.Users.Add(user);
         await db.SaveChangesAsync();
-        return await new PasswordSignIn(db, Hasher, new AuthenticationOptions { RequireTotp = true })
+        return await new PasswordSignIn(db, Hasher, new AuthenticationOptions { RequireTotp = true }, FakeTime.At())
             .VerifyAsync("alice", "correct horse battery", CancellationToken.None);
     }
 
@@ -167,4 +167,61 @@ public class PasswordSignInTests
     [InlineData(UserStatus.PendingReview, SignInStatus.PendingReview)]
     public async Task Account_status_outranks_the_totp_requirement(UserStatus status, SignInStatus expected) =>
         (await UnderRequiredTotp(StoredUser("correct horse battery", b => b.WithStatus(status)))).Status.Should().Be(expected);
+
+    private static async Task<(PasswordSignIn SignIn, AuthHoc.Data.AuthHocDbContext Db, Microsoft.Extensions.Time.Testing.FakeTimeProvider Time)>
+        SetupWithLockout(User user, bool requireTotp = false)
+    {
+        var db = DbContextFactory.Create();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var time = FakeTime.At();
+        var options = new AuthenticationOptions { RequireTotp = requireTotp, Lockout = { MaxFailedAttempts = 3, DurationMinutes = 15 } };
+        return (new PasswordSignIn(db, Hasher, options, time), db, time);
+    }
+
+    [Fact]
+    public async Task Repeated_failures_lock_the_account_and_hide_it_behind_the_generic_failure()
+    {
+        var user = StoredUser("correct horse battery");
+        var (signIn, _, time) = await SetupWithLockout(user);
+
+        for (var i = 0; i < 3; i++)
+            (await signIn.VerifyAsync("alice", "wrong", CancellationToken.None)).Status.Should().Be(SignInStatus.InvalidCredentials);
+
+        user.LockoutEndsAt.Should().Be(time.GetUtcNow().AddMinutes(15));
+        var locked = await signIn.VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+        locked.Status.Should().Be(SignInStatus.InvalidCredentials, "a locked account answers like a wrong password");
+        locked.User.Should().BeNull();
+
+        time.Advance(TimeSpan.FromMinutes(15) + TimeSpan.FromSeconds(1));
+        (await signIn.VerifyAsync("alice", "correct horse battery", CancellationToken.None)).Status.Should().Be(SignInStatus.Ok);
+        user.LockoutEndsAt.Should().BeNull();
+        user.FailedSignInCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_completed_sign_in_clears_the_failure_count()
+    {
+        var user = StoredUser("correct horse battery");
+        var (signIn, _, _) = await SetupWithLockout(user);
+
+        await signIn.VerifyAsync("alice", "wrong", CancellationToken.None);
+        await signIn.VerifyAsync("alice", "correct horse battery", CancellationToken.None);
+
+        user.FailedSignInCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Passing_only_the_password_step_does_not_clear_the_failure_count()
+    {
+        // Otherwise someone holding the password could reset the count between rounds of TOTP guesses.
+        var user = StoredUser("correct horse battery");
+        user.TotpEnabled = true;
+        user.FailedSignInCount = 2;
+        var (signIn, _, _) = await SetupWithLockout(user);
+
+        (await signIn.VerifyAsync("alice", "correct horse battery", CancellationToken.None)).Status.Should().Be(SignInStatus.TotpRequired);
+
+        user.FailedSignInCount.Should().Be(2);
+    }
 }

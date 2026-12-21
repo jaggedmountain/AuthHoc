@@ -82,7 +82,7 @@ JSON layout.
 | Key | Default | Purpose |
 |---|---|---|
 | `PathBase` | `""` | Virtual directory when hosted under a sub-path (`/auth`). Affects routes, derived issuer, redirects |
-| `AllowedHosts` | `*` | Standard ASP.NET Core host filtering |
+| `AllowedHosts` | `*` | Hosts the server answers for, `;`-separated, `*.example.com` wildcards allowed. Also bounds `X-Forwarded-Host`. Behind a proxy `*` is fine (the proxy routes only its domains); exposed directly outside Development, `*` is refused unless `Oidc:Issuer` is set |
 | `Database:ConnectionString` | `memory://authhoc` | `memory://name`, `postgres://…`, `sqlserver://…`, or a native string with `Provider` (section 3) |
 | `Database:Provider` | null | `InMemory` / `PostgreSQL` / `SqlServer` — only when the connection string has no scheme |
 | `Database:MigrateOnly` | `false` | Apply migrations and exit — schema only, no seed, no secrets (section 4a) |
@@ -93,7 +93,7 @@ JSON layout.
 | `Seed:File` | null | Seed JSON path, relative to the content root (section 4) |
 | `Seed:Inline` | null | Same shape bound from configuration; merged with `File` |
 | `Oidc:Path` | `/oidc` | Prefix for `authorize`, `token`, `userinfo`, `endsession`. Well-known routes are always at root |
-| `Oidc:Issuer` | null | Fixed issuer URL. Null derives `scheme://host{PathBase}` per request |
+| `Oidc:Issuer` | null | Fixed issuer URL. Null derives `scheme://host{PathBase}` per request (one issuer per host). Exposed directly, `AllowedHosts` must then list the hosts |
 | `Oidc:KeyLifetimeDays` | `90` | Auto-generated RSA keys rotate at half of this (section 5) |
 | `Oidc:SigningKeyFile` | null | PEM private key to sign with instead of generated keys; disables rotation |
 | `Oidc:DiscoveryCacheMinutes` | `60` | In-memory cache of the discovery document, per issuer |
@@ -105,7 +105,7 @@ JSON layout.
 | `Authentication:RequireTotp` | `false` | Every session must be two-factor — see §9a |
 | `Authentication:Password:MinLength` | `12` | Enforced when a password is set |
 | `Authentication:Certificate:Mode` | `None` | `None` / `Kestrel` / `Header` (section 8) |
-| `Authentication:Passkey:Enabled` | `true` | Offer passkey sign-in and enrolment |
+| `Authentication:Passkey:Enabled` | `true` | Offer passkey sign-in and enrollment |
 | `Authentication:Passkey:RelyingPartyId` | null | Bare domain the passkey is bound to; null derives it from the request host |
 | `Authentication:Passkey:RelyingPartyName` | `AuthHoc` | Name the authenticator shows when saving the passkey |
 | `Authentication:Passkey:Origins` | `[]` | Accepted browser origins; empty derives from the request |
@@ -122,8 +122,13 @@ JSON layout.
 | `Authentication:Registration:Enabled` | `true` | Accept self-registration at `/Register` |
 | `Authentication:Registration:RequireInvitation` | `false` | Refuse sign-ups that carry no invitation |
 | `Authentication:Invitation:AutoRegister` | `true` | Valid invitation → Active user. Off → `PendingReview`, same meaning as the certificate switch above |
+| `Authentication:Lockout:MaxFailedAttempts` | `5` | Consecutive failed password/TOTP attempts that lock the account; only a completed sign-in resets the count. `0` disables |
+| `Authentication:Lockout:DurationMinutes` | `15` | How long a lockout lasts. A locked account answers exactly like a wrong password |
+| `Authentication:RateLimit:Enabled` | `true` | Per-client-IP limit on login, TOTP and device-code posts (HTTP 429). Behind a proxy, needs `Proxy:UseForwardedHeaders` or all users share one budget |
+| `Authentication:RateLimit:PermitLimit` | `20` | Posts allowed per IP, per page, per window |
+| `Authentication:RateLimit:WindowSeconds` | `60` | Length of the fixed window |
 | `Proxy:UseForwardedHeaders` | `false` | Honor `X-Forwarded-For/Proto/Host` from trusted proxies |
-| `Proxy:KnownNetworks` | `[]` | CIDRs allowed to set forwarded headers |
+| `Proxy:KnownNetworks` | `[]` | CIDRs allowed to set forwarded headers. With both lists empty: RFC 1918 + loopback. Setting either list replaces that default |
 | `Proxy:KnownProxies` | `[]` | IPs allowed to set forwarded headers |
 | `Admin:Scope` | `authhoc.admin` | Bearer scope granting cross-client Claims API access and the Admin API |
 | `Kestrel:Certificates:Default:Path` / `Password` | — | Server certificate when TLS terminates at Kestrel (`.pfx`, or `.pem` + `KeyPath`) |
@@ -367,7 +372,7 @@ mode. The Debian-based runtime image ships ICU, so nothing extra is needed; an A
 - A key past its full lifetime is marked retired but stays in `/.well-known/jwks` for one further
   lifetime so tokens signed with it still validate; then it disappears. So JWKS normally lists one or
   two keys; with the defaults a key signs for 45 days and is publishable for 180.
-- Relying parties should re-fetch JWKS when they meet an unknown `kid` (all mainstream libraries do).
+- Relying relying parties should re-fetch JWKS when they meet an unknown `kid` (all mainstream libraries do).
 - `Oidc:SigningKeyFile=/etc/authhoc/signing.pem` (PKCS#8 or PKCS#1 RSA private key) makes that the
   only key; no rotation. Rotate by replacing the file and restarting — the previous key is *not* kept,
   so plan a short overlap window or accept that in-flight tokens fail validation.
@@ -383,7 +388,7 @@ nothing away. Two things cannot work that way:
 
 | | Why it must be reversible | If it is lost |
 |---|---|---|
-| **TOTP secrets** | The server recomputes `HMAC(secret, time)` to check six digits, so it needs the secret itself | **Unrecoverable.** Every user re-enrols |
+| **TOTP secrets** | The server recomputes `HMAC(secret, time)` to check six digits, so it needs the secret itself | **Unrecoverable.** Every user re-enrolls |
 | **OIDC signing keys** | The server signs tokens with the private key | Recoverable: a fresh key is minted, tokens in flight fail |
 
 `DataAtRest:EncryptionKey` is what wraps those, plus Data Protection's own key ring. It is the only secret a
@@ -427,7 +432,7 @@ At startup every TOTP secret and signing key still under an old key is re-wrappe
 the log says how many. Once a run reports nothing left to migrate, drop the previous key. Values carry the
 id of the key that wrote them, so the pass knows exactly what is left and re-running is harmless.
 
-Rotate **without** keeping the old key and TOTP enrolments become unreadable — the log names each affected
+Rotate **without** keeping the old key and TOTP enrollments become unreadable — the log names each affected
 user — while signing keys are simply retired and regenerated. Put the old key back and the next restart
 finishes the job; nothing is destroyed in the meantime.
 
@@ -447,8 +452,13 @@ Behind any TLS-terminating proxy, set:
 
 ```bash
 Proxy__UseForwardedHeaders=true
-Proxy__KnownProxies__0=127.0.0.1          # or Proxy__KnownNetworks__0=172.16.0.0/12 for a docker network
+# Optional: forwarded headers are trusted from RFC 1918 networks and loopback by default. Narrow it with
+# Proxy__KnownProxies__0=<proxy ip> or Proxy__KnownNetworks__0=<cidr>; either replaces the default.
 ```
+
+Every host the proxy routes here becomes its own issuer (`https://<host>{PathBase}`), so route only the
+intended domains — Traefik `Host()` rules do; with nginx, add a `default_server` that rejects unknown hosts.
+Keep the app's port unpublished: anything on a trusted network that reaches it directly can forge `X-Forwarded-*`.
 
 and have the proxy send `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For` (see
 [`nginx-cert-headers.conf`](nginx-cert-headers.conf); Traefik sends them by default). Without this the
@@ -585,7 +595,7 @@ from the request.
 - **Attestation is requested as `none` and never verified.** Attestation answers "which model of authenticator
   is this", and this server has no policy about that; passkey providers send `none` regardless. What binds a
   passkey to an account is that the user was already signed in when they registered it. If you need to restrict
-  enrolment to specific hardware, this is the piece you would have to add.
+  enrollment to specific hardware, this is the piece you would have to add.
 - **Checked on every assertion:** challenge (issued by us, single use, short-lived), origin, relying party id
   hash, user presence, user verification when required, the signature itself, the user handle against the
   stored credential, and the signature counter.
@@ -627,13 +637,13 @@ IP; passkeys are the exception.
 ### Accounts with no password
 
 A user can have a passkey and no password at all — create them without one through the Admin API, then let
-them enrol. `/Account/Passkeys` refuses to remove the last passkey of a user who has no password, so nobody
+them enroll. `/Account/Passkeys` refuses to remove the last passkey of a user who has no password, so nobody
 locks themselves out through the UI. An administrator can always set a password or clear credentials.
 
 ### What sign-in records
 
 `amr` follows RFC 8176: `swk` (possession of the key) and `user` (presence test) always, plus `mfa` when the
-authenticator verified the user with a PIN or biometric. Relying clients see these in the ID token.
+authenticator verified the user with a PIN or biometric. Relying parties see these in the ID token.
 
 ---
 
@@ -642,15 +652,15 @@ authenticator verified the user with a PIN or biometric. Relying clients see the
 `Authentication:RequireTotp=true` makes every session two-factor:
 
 - **Password sign-in** needs an authenticator code. A user who has none is taken to `/Login/TotpSetup` after
-  the password step and enrols there — scan the QR code, enter the first code — before getting a session.
+  the password step and enrolls there — scan the QR code, enter the first code — before getting a session.
 - **Passkeys** count when the authenticator verified the user (PIN or biometric); that is already two factors.
   The setting also turns on `Authentication:Passkey:RequireUserVerification`, so presence-only passkeys are refused.
 - **Client certificates** are unaffected; whether a certificate is enough is the certificate configuration's call (§8).
 - **It takes effect at once.** A single-factor session from before the switch is rejected at its next request.
 - **Users can't turn TOTP off** while it's required. An administrator can still reset it for a lost phone
-  (`PATCH /api/admin/users/{id}` with `"clearTotp": true`); the user enrols again at their next sign-in.
+  (`PATCH /api/admin/users/{id}` with `"clearTotp": true`); the user enrolls again at their next sign-in.
 
-Enrolment at sign-in trusts whoever knows the password at that moment, as any first-time enrolment must. Turn
+Enrollment at sign-in trusts whoever knows the password at that moment, as any first-time enrollment must. Turn
 this on before handing out accounts, or reset the password of any account whose password may be known to others.
 
 ## 10. Registration and invitations
@@ -812,7 +822,7 @@ refresh token when `offline_access` was and the client allows `refresh_token`.
 ## 12. Claims API
 
 Every user has a set of claims per client. The user's own claims live under the pseudo-client
-`__authhoc__` (editable at `/Account/Claims` or `/api/me/claims`). A relying client stores its own
+`__authhoc__` (editable at `/Account/Claims` or `/api/me/claims`). A relying party stores its own
 claims about a user under its `client_id`. When a token or `userinfo` response is built for a client,
 the two are **composed**: start from the user's `__authhoc__` claims; a client claim with the same
 `type` replaces *all* user values of that type; new types are added. Only the claim types released by
@@ -820,17 +830,17 @@ the granted scopes (resource `ClaimTypes`, plus the standard `profile` and `emai
 
 ### ID token or userinfo
 
-By default the **ID token carries identity and session claims only** — `sub`, `auth_time`, `sid`, `nonce`,
+By default, the **ID token carries identity and session claims only** — `sub`, `auth_time`, `sid`, `nonce`,
 `amr`, `acr` — and scope claims such as `name` and `email` come from **`userinfo`** (and the access token).
 That is what OIDC Core §5.4 specifies when an access token is issued, which AuthHoc always does.
 
-> **Changed behaviour:** ID tokens used to include `profile` and `email` claims. A client that reads `name` or
+> **Changed behavior:** ID tokens used to include `profile` and `email` claims. A client that reads `name` or
 > `email` from the ID token must now either call `userinfo` or set `IdTokenScopes`.
 
 Two ways to put more in the ID token:
 
 - **`IdTokenScopes`** (per client, space-delimited): claims released by these scopes also go in the ID token,
-  when the scope was granted. `"profile email"` restores the old behaviour; a resource scope works too, e.g.
+  when the scope was granted. `"profile email"` restores the old behavior; a resource scope works too, e.g.
   `"api.read"` puts `role` there.
 - **The `claims` request parameter** (OIDC Core §5.5): the client names individual claims for `id_token` and/or
   `userinfo`. It can only reach claims that the client's `AllowedScopes` could release — a request can narrow
@@ -862,7 +872,7 @@ Authorization:
 
 ### What a user may say about themselves
 
-A self-asserted claim is released to relying clients, so users are held to an allowlist — the standard
+A self-asserted claim is released to relying parties, so users are held to an allowlist — the standard
 profile and email claims, less the ones the server is authoritative for:
 
 ```
@@ -877,13 +887,10 @@ Three standard claims are deliberately absent. `preferred_username` is an identi
 server owns the username. `email_verified` means *the provider checked this*, so a user asserting it would be
 stating something about the server's own actions that clients then trust. `updated_at` is maintained, not typed.
 
-**Clients are not restricted.** A client may store any claim type for a user under its own `client_id`,
+**Clients are not restricted.** A relying party may store any claim type for a user under its own `client_id`,
 including `role`, `email_verified` or anything custom — that is a separate authority, and composition still
 lets a client's claim override the user's. The list is derived from the claims AuthHoc's scopes can release,
 so adding a scope widens it automatically and a user can never set a claim no client could ever receive.
-
-> This is a tightening. Before, users could set any claim that was not explicitly reserved — including `role`
-> and arbitrary custom types. Existing stored claims are left alone; only new writes are checked.
 
 Using the sample seed (`svc-client` / `svc-secret-change-me-at-least-32-chars`, user `alice`):
 

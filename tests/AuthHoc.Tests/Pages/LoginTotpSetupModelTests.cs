@@ -11,7 +11,7 @@ using NSubstitute.ExceptionExtensions;
 
 namespace AuthHoc.Tests.Pages;
 
-/// <summary>Enrolment during sign-in, under <c>Authentication:RequireTotp</c>.</summary>
+/// <summary>Enrollment during sign-in, under <c>Authentication:RequireTotp</c>.</summary>
 public class LoginTotpSetupModelTests
 {
     private static readonly TotpEnrollment Enrollment = new("JBSWY3DPEHPK3PXP", "otpauth://totp/x", "<svg/>");

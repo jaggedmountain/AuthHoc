@@ -4,6 +4,7 @@ using AuthHoc.Oidc.Grants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AuthHoc.Pages.Device;
 
@@ -13,6 +14,7 @@ namespace AuthHoc.Pages.Device;
 /// A <c>user_code</c> in the query (from <c>verification_uri_complete</c>) is confirmed, never approved outright.
 /// </summary>
 [Authorize]
+[EnableRateLimiting(AuthHoc.Security.SignInRateLimiting.Policy)]
 public class DeviceModel(GrantStore grants, TimeProvider time) : PageModel
 {
     public const string UnknownCode = "That code is not valid. Check the device and try again.";

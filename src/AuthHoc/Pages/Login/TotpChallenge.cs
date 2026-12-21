@@ -56,7 +56,7 @@ public static class TotpChallengeCookie
     private static CookieOptions Options(HttpContext context, TimeSpan? maxAge) => new()
     {
         HttpOnly = true,
-        Secure = context.Request.IsHttps,
+        Secure = AuthHoc.Security.ChallengeCookieSecurity.Secure(context),
         SameSite = SameSiteMode.Lax,
         IsEssential = true,
         Path = CookiePath,

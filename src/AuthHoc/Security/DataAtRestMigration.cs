@@ -67,7 +67,7 @@ public sealed class DataAtRestMigration(
             }
             catch (DataAtRestException ex)
             {
-                // The old key is not configured, so this enrolment cannot be recovered. Say so by name.
+                // The old key is not configured, so this enrollment cannot be recovered. Say so by name.
                 logger.LogError(ex, "Could not re-wrap the TOTP secret for user {UserId}; their authenticator will not work.", user.Id);
             }
         }

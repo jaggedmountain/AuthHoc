@@ -17,7 +17,7 @@ namespace AuthHoc.Data.Migrations.SqlServer
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -116,6 +116,7 @@ namespace AuthHoc.Data.Migrations.SqlServer
                         .HasColumnType("nvarchar(16)");
 
                     b.Property<DateTimeOffset?>("ConsumedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -166,7 +167,9 @@ namespace AuthHoc.Data.Migrations.SqlServer
 
                     b.HasIndex("ChainId");
 
-                    b.HasIndex("HandleHash");
+                    b.HasIndex("HandleHash")
+                        .IsUnique()
+                        .HasFilter("[HandleHash] IS NOT NULL");
 
                     b.HasIndex("UserCodeHash");
 
@@ -394,9 +397,18 @@ namespace AuthHoc.Data.Migrations.SqlServer
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("FailedSignInCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("InvitationId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<long?>("LastTotpCounter")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("LockoutEndsAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()

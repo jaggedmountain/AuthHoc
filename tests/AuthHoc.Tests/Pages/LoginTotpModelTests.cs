@@ -16,6 +16,7 @@ public class LoginTotpModelTests
     private readonly ISessionPrincipalFactory _principals = Substitute.For<ISessionPrincipalFactory>();
     private readonly EphemeralDataProtectionProvider _protection = new();
     private readonly FakeTimeProvider _time = FakeTime.At();
+    private readonly AuthHoc.Authentication.AuthenticationOptions _authentication = new();
     private readonly AuthHocDbContext _db = DbContextFactory.Create();
     private readonly User _alice = Builders.AUser().WithId("u1").WithTotp("protected").Build();
 
@@ -23,7 +24,7 @@ public class LoginTotpModelTests
     {
         _principals.Create(Arg.Any<User>(), Arg.Any<IEnumerable<string>>(), Arg.Any<DateTimeOffset>(), Arg.Any<string>())
             .Returns(PageTest.SignedIn(amr: ["pwd", "otp"]));
-        return new LoginTotpModel(_totp, _principals, _db, _protection, _time) { Code = code };
+        return new LoginTotpModel(_totp, _principals, _db, _protection, _authentication, _time) { Code = code };
     }
 
     /// <summary>Issues a challenge exactly as the password step would, and returns the Cookie header to replay it.</summary>
@@ -160,5 +161,45 @@ public class LoginTotpModelTests
 
         result.Should().BeOfType<RedirectToPageResult>().Which.PageName.Should().Be("/Login/Index");
         _totp.DidNotReceiveWithAnyArgs().Verify(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Repeated_wrong_codes_lock_the_account_and_drop_the_challenge()
+    {
+        _authentication.Lockout.MaxFailedAttempts = 2;
+        _db.Users.Add(_alice);
+        await _db.SaveChangesAsync();
+        _totp.Verify(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<DateTimeOffset>()).Returns(false);
+        var cookie = ChallengeCookie();
+
+        var first = Model();
+        Host(first, cookie);
+        await first.OnPostAsync(CancellationToken.None);
+        PageTest.ModelErrors(first).Should().ContainSingle().Which.Should().Be(LoginTotpModel.InvalidCode);
+
+        var second = Model();
+        Host(second, cookie);
+        await second.OnPostAsync(CancellationToken.None);
+
+        PageTest.ModelErrors(second).Should().ContainSingle().Which.Should().Be(LoginTotpModel.LockedOut);
+        second.HttpContext.Response.Headers.SetCookie.ToString().Should().StartWith(TotpChallengeCookie.Name + "=").And.ContainEquivalentOf("expires=");
+        (await _db.Users.FindAsync("u1"))!.LockoutEndsAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task A_locked_account_is_refused_even_with_a_valid_code()
+    {
+        _alice.LockoutEndsAt = _time.GetUtcNow().AddMinutes(5);
+        _db.Users.Add(_alice);
+        await _db.SaveChangesAsync();
+        _totp.Verify(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<DateTimeOffset>()).Returns(true);
+        var model = Model();
+        var auth = Host(model, ChallengeCookie());
+
+        await model.OnPostAsync(CancellationToken.None);
+
+        PageTest.ModelErrors(model).Should().ContainSingle().Which.Should().Be(LoginTotpModel.LockedOut);
+        _totp.DidNotReceiveWithAnyArgs().Verify(default!, default!, default);
+        await auth.DidNotReceiveWithAnyArgs().SignInAsync(default!, default, default!, default);
     }
 }

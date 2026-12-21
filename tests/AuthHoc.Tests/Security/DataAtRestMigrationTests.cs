@@ -31,7 +31,7 @@ public class DataAtRestMigrationTests : IDisposable
             _services.GetRequiredService<IServiceScopeFactory>(), encryptor, NullLogger<DataAtRestMigration>.Instance)
             .StartAsync(CancellationToken.None);
 
-    /// <summary>Seeds a TOTP enrolment and a signing key written under <paramref name="encryptor"/>.</summary>
+    /// <summary>Seeds a TOTP enrollment and a signing key written under <paramref name="encryptor"/>.</summary>
     private async Task SeedAsync(DataAtRestEncryptor encryptor, string secret = "JBSWY3DPEHPK3PXP")
     {
         using var rsa = RSA.Create(2048);

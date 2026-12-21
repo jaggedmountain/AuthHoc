@@ -41,8 +41,17 @@ public static class Totp
     /// Every candidate is compared in fixed time and none short-circuits.
     /// </summary>
     public static bool Verify(ReadOnlySpan<byte> key, string? code, DateTimeOffset now,
+        int window = Window, int digits = Digits, int stepSeconds = StepSeconds) =>
+        Verify(key, code, now, out _, window, digits, stepSeconds);
+
+    /// <summary>
+    /// As <see cref="Verify(ReadOnlySpan{byte}, string?, DateTimeOffset, int, int, int)"/>, also reporting the step
+    /// counter the code matched, so a caller can refuse a code for a step it has already accepted (RFC 6238 §5.2).
+    /// </summary>
+    public static bool Verify(ReadOnlySpan<byte> key, string? code, DateTimeOffset now, out long matchedCounter,
         int window = Window, int digits = Digits, int stepSeconds = StepSeconds)
     {
+        matchedCounter = -1;
         var normalized = Normalize(code);
         if (normalized.Length != digits)
             return false;
@@ -53,7 +62,10 @@ public static class Totp
         for (var delta = -window; delta <= window; delta++)
         {
             var expected = Encoding.ASCII.GetBytes(Hotp(key, counter + delta, digits));
-            match |= CryptographicOperations.FixedTimeEquals(expected, presented);
+            var hit = CryptographicOperations.FixedTimeEquals(expected, presented);
+            // Latest matching step wins, without branching on the comparison's outcome.
+            matchedCounter = hit ? counter + delta : matchedCounter;
+            match |= hit;
         }
         return match;
     }

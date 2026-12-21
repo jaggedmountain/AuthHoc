@@ -25,8 +25,32 @@ public sealed class GrantStore(AuthHocDbContext db)
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
+    /// <summary>
+    /// Drops every pending change and tracked entity, so the context can be used again after a save that lost a
+    /// concurrency race.
+    /// </summary>
+    public void DiscardChanges() => db.ChangeTracker.Clear();
+
     /// <summary>Revokes a chain: every live refresh grant in it, and its root. Returns how many grants were revoked.</summary>
     public async Task<int> RevokeChainAsync(string chainId, DateTimeOffset now, CancellationToken ct)
+    {
+        // A grant in the chain can be consumed between the read and the save (ConsumedAt is a concurrency token).
+        // Revocation must still land, so re-read and try again rather than give up on a stolen chain.
+        const int attempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await RevokeChainOnceAsync(chainId, now, ct);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < attempts)
+            {
+                DiscardChanges();
+            }
+        }
+    }
+
+    private async Task<int> RevokeChainOnceAsync(string chainId, DateTimeOffset now, CancellationToken ct)
     {
         // The root — the code or device grant the chain started from — is revoked too: access tokens name it in their
         // GrantChain claim, and bearer validation refuses them once it is revoked. That covers clients that never

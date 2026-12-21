@@ -14,7 +14,14 @@ public sealed class GrantConfiguration : IEntityTypeConfiguration<Grant>
         b.Property(x => x.ClientId).HasMaxLength(128).IsRequired();
         b.Property(x => x.UserId).HasMaxLength(64);
         b.Property(x => x.HandleHash).HasMaxLength(128);
-        b.HasIndex(x => x.HandleHash);
+        // Unique: a handle names exactly one grant, which FindByHandleAsync assumes. SQL Server filters out NULLs
+        // (consent grants have no handle); PostgreSQL never treats NULLs as duplicates.
+        b.HasIndex(x => x.HandleHash).IsUnique();
+
+        // Single use is enforced by the database, not by a read-then-write: the UPDATE that burns a code or refresh
+        // token only matches while ConsumedAt is still what was read, so of two concurrent redemptions exactly one
+        // saves and the other gets DbUpdateConcurrencyException (see TokenResponseFactory).
+        b.Property(x => x.ConsumedAt).IsConcurrencyToken();
         b.HasIndex(x => new { x.Kind, x.UserId, x.ClientId });
         b.Property(x => x.Scope).HasMaxLength(2048);
         b.Property(x => x.RedirectUri).HasMaxLength(2048);

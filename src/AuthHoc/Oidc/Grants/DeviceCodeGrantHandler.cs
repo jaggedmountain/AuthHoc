@@ -1,5 +1,6 @@
 using AuthHoc.Domain;
 using AuthHoc.Oidc.Token;
+using Microsoft.EntityFrameworkCore;
 
 namespace AuthHoc.Oidc.Grants;
 
@@ -33,7 +34,16 @@ public sealed class DeviceCodeGrantHandler(GrantStore grants, TokenResponseFacto
                             now - last < TimeSpan.FromSeconds(options.DevicePollIntervalSeconds);
 
         grant.LastPolledAt = now;
-        await grants.SaveAsync(ct);
+        try
+        {
+            await grants.SaveAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // ConsumedAt is a concurrency token: a concurrent poll redeemed the code after we read it.
+            grants.DiscardChanges();
+            throw TokenError.InvalidGrant("Device code has already been used");
+        }
 
         if (grant.ExpiresAt <= now)
             throw TokenError.ExpiredToken("Device code has expired; start the flow again");

@@ -76,6 +76,6 @@ public sealed class DataAtRestKey
                 openssl rand -base64 {KeyBytes}
 
             This key wraps TOTP secrets, OIDC signing keys and the Data Protection key ring. Keep it with the
-            deployment, not in the database, and do not lose it: TOTP enrolments cannot be recovered without it.
+            deployment, not in the database, and do not lose it: TOTP enrollments cannot be recovered without it.
             """);
 }

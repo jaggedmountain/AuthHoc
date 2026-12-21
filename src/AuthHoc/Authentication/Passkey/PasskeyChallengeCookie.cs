@@ -73,7 +73,7 @@ public sealed class PasskeyChallengeCookie(IDataProtectionProvider protection, P
     private static Microsoft.AspNetCore.Http.CookieOptions CookieOptions(HttpContext context, TimeSpan? maxAge) => new()
     {
         HttpOnly = true,
-        Secure = context.Request.IsHttps,
+        Secure = AuthHoc.Security.ChallengeCookieSecurity.Secure(context),
         SameSite = SameSiteMode.Lax,
         IsEssential = true,
         Path = "/",

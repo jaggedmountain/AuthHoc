@@ -5,6 +5,7 @@ using AuthHoc.Domain;
 using AuthHoc.Oidc.Authorize;
 using AuthHoc.Oidc.Extensions;
 using AuthHoc.Oidc.Token;
+using Microsoft.EntityFrameworkCore;
 
 namespace AuthHoc.Oidc.Grants;
 
@@ -80,7 +81,19 @@ public sealed class TokenResponseFactory(
         if (issuance.Consuming is { } consumed)
             consumed.ConsumedAt = now;
 
-        await grants.SaveAsync(ct);
+        try
+        {
+            await grants.SaveAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException) when (issuance.Consuming is { } lost)
+        {
+            // Another request redeemed the same code or token between our read and this save. Exactly one of the two
+            // may win; this one lost, and nothing it built (including the successor refresh token) was persisted.
+            // A double redemption is treated like any replay: the chain is revoked, the winner's tokens included.
+            grants.DiscardChanges();
+            await grants.RevokeChainAsync(issuance.ChainId ?? lost.Id, now, ct);
+            throw TokenError.InvalidGrant("The grant was redeemed by a concurrent request");
+        }
 
         return new TokenResponse(accessToken, "Bearer", (int)accessLifetime.TotalSeconds, issuance.Scope, idToken, refreshToken);
     }

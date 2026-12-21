@@ -23,7 +23,7 @@ public sealed class GrantsHarness : IDisposable
 
     public GrantsHarness()
     {
-        Db = DbContextFactory.Create();
+        Db = DbContextFactory.Create(DbName);
         Grants = new GrantStore(Db);
         Tokens = new TokenResponseFactory(Issuer, Composer, new ScopeResolver(Db), Grants, Db, Time);
 
@@ -38,6 +38,9 @@ public sealed class GrantsHarness : IDisposable
         Composer.ComposeAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<Claim>());
     }
+
+    /// <summary>The InMemory store's name, for a second context standing in for a concurrent request.</summary>
+    public string DbName { get; } = Guid.NewGuid().ToString("n");
 
     public AuthHocDbContext Db { get; }
     public FakeTimeProvider Time { get; } = FakeTime.At();

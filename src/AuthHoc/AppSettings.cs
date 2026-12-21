@@ -52,9 +52,30 @@ public sealed class SeedOptions
 
 public sealed class ProxyOptions
 {
+    /// <summary>
+    /// Trusted when neither <see cref="KnownNetworks"/> nor <see cref="KnownProxies"/> is configured: the RFC 1918
+    /// private ranges, where a proxy in front of a container normally sits (docker networks, Kubernetes), plus
+    /// loopback for a proxy on the same host. Anything on these networks that can reach the app directly can forge
+    /// X-Forwarded-*, so the app must only be reachable through the proxy.
+    /// </summary>
+    public static readonly IReadOnlyList<string> DefaultKnownNetworks =
+        ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "::1/128"];
+
     public bool UseForwardedHeaders { get; set; }
+
+    /// <summary>CIDRs allowed to set forwarded headers. Leave both lists empty for <see cref="DefaultKnownNetworks"/>.</summary>
     public List<string> KnownNetworks { get; set; } = [];
+
+    /// <summary>Addresses allowed to set forwarded headers. Setting any replaces <see cref="DefaultKnownNetworks"/>.</summary>
     public List<string> KnownProxies { get; set; } = [];
+
+    /// <summary>
+    /// What is actually trusted. The default is applied here rather than as the list's initial value because the
+    /// configuration binder appends to an initialized list: <c>Proxy:KnownNetworks:0</c> would widen the default
+    /// instead of replacing it.
+    /// </summary>
+    public IReadOnlyList<string> EffectiveKnownNetworks =>
+        KnownNetworks.Count == 0 && KnownProxies.Count == 0 ? DefaultKnownNetworks : KnownNetworks;
 }
 
 public sealed class AdminOptions

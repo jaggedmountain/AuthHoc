@@ -174,7 +174,7 @@ public class MeClaimsEndpointsTests : IClassFixture<ClaimsApiFixture>
     [InlineData(" role ")]
     public async Task Self_asserting_a_reserved_claim_type_is_400(string type)
     {
-        // These claims are released to relying clients, so the server stays authoritative for identity,
+        // These claims are released to relying parties, so the server stays authoritative for identity,
         // session, token-envelope and authorization types no matter which door the write comes through.
         var user = await _fx.SeedUserAsync();
 

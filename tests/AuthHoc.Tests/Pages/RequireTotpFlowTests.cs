@@ -61,7 +61,7 @@ public class RequireTotpFlowTests
         var signIn = await PostForm(browser, "/Login", new() { ["Username"] = "bob", ["Password"] = Password, ["ReturnUrl"] = "/Account" });
 
         signIn.Headers.Location!.OriginalString.Should().Be("/Login/TotpSetup");
-        (await browser.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.Redirect, "no session until enrolment is done");
+        (await browser.GetAsync("/Account")).StatusCode.Should().Be(HttpStatusCode.Redirect, "no session until enrollment is done");
 
         var setup = await browser.GetStringAsync("/Login/TotpSetup");
         var secret = Secret.Match(setup).Groups[1].Value;

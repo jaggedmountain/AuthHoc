@@ -88,4 +88,47 @@ public class TotpServiceTests
 
         service.Verify(user, Totp.Compute(Base32.Decode(Secret), FakeTime.Epoch), FakeTime.Epoch).Should().BeFalse();
     }
+
+    [Fact]
+    public void A_code_is_accepted_once()
+    {
+        var (service, _) = Setup();
+        var user = Builders.AUser().WithTotp(Protector.Protect(Secret)).Build();
+        var now = FakeTime.Epoch.AddMinutes(7);
+        var code = Totp.Compute(Base32.Decode(Secret), now);
+
+        service.Verify(user, code, now).Should().BeTrue();
+        service.Verify(user, code, now.AddSeconds(10)).Should().BeFalse("the step was already used");
+        user.LastTotpCounter.Should().Be(Totp.Counter(now));
+    }
+
+    [Fact]
+    public void A_code_for_an_earlier_step_than_the_last_accepted_is_refused()
+    {
+        var (service, _) = Setup();
+        var user = Builders.AUser().WithTotp(Protector.Protect(Secret)).Build();
+        var now = FakeTime.Epoch.AddMinutes(7);
+        var key = Base32.Decode(Secret);
+
+        service.Verify(user, Totp.Compute(key, now), now).Should().BeTrue();
+        // Still inside the ±1 window, but older than what was just accepted.
+        service.Verify(user, Totp.Compute(key, now.AddSeconds(-Totp.StepSeconds)), now).Should().BeFalse();
+        // The next step is fine.
+        service.Verify(user, Totp.Compute(key, now.AddSeconds(Totp.StepSeconds)), now.AddSeconds(Totp.StepSeconds)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task The_code_that_confirmed_enrollment_cannot_also_sign_in()
+    {
+        var now = FakeTime.Epoch.AddMinutes(7);
+        var (service, db) = Setup(now);
+        var user = Builders.AUser().Build();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var code = Totp.Compute(Base32.Decode(Secret), now);
+
+        await service.ConfirmEnrollmentAsync(user, Secret, code, CancellationToken.None);
+
+        service.Verify(user, code, now).Should().BeFalse();
+    }
 }

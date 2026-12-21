@@ -5,10 +5,12 @@ using AuthHoc.Pages.Shared;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AuthHoc.Pages.Login;
 
 /// <summary>Password step. Always renders the form (Authorize may send an already-signed-in user here for <c>prompt=login</c>).</summary>
+[EnableRateLimiting(AuthHoc.Security.SignInRateLimiting.Policy)]
 public class LoginModel(
     IPasswordSignIn passwordSignIn,
     ISessionPrincipalFactory principals,

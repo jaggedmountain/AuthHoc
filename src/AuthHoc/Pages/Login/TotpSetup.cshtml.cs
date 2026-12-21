@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AuthHoc.Pages.Login;
 
 /// <summary>
-/// Enrolment during sign-in, for <c>Authentication:RequireTotp</c>: the password was right but the user has no
+/// Enrollment during sign-in, for <c>Authentication:RequireTotp</c>: the password was right but the user has no
 /// authenticator, so they set one up before getting a session — then sign in with both factors. Only reachable with
 /// the <see cref="TotpChallengeCookie"/> the password step issues, and only for an active user without TOTP.
 /// </summary>
@@ -89,7 +89,7 @@ public class LoginTotpSetupModel(
             return (null, RedirectToPage("/Login/Index"));
         }
 
-        // Already enrolled: the code step is the way in, never a second enrolment that would replace the secret.
+        // Already enrolled: the code step is the way in, never a second enrollment that would replace the secret.
         return user.TotpEnabled ? (null, RedirectToPage("/Login/Totp")) : (user, null);
     }
 

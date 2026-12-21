@@ -16,7 +16,11 @@ public sealed class TotpService(AuthHocDbContext db, TotpSecretProtector protect
             return false;
 
         var key = Base32.Decode(protector.Unprotect(user.TotpSecretProtected));
-        return Totp.Verify(key, code, now);
+        if (!Totp.Verify(key, code, now, out var step) || step <= (user.LastTotpCounter ?? long.MinValue))
+            return false;
+
+        user.LastTotpCounter = step;
+        return true;
     }
 
     public TotpEnrollment BeginEnrollment(User user, string issuer)
@@ -29,7 +33,7 @@ public sealed class TotpService(AuthHocDbContext db, TotpSecretProtector protect
     /// <exception cref="InvalidTotpCodeException">When <paramref name="code"/> does not match <paramref name="secret"/>.</exception>
     public async Task ConfirmEnrollmentAsync(User user, string secret, string code, CancellationToken ct)
     {
-        if (!Totp.Verify(Base32.Decode(secret), code, time.GetUtcNow()))
+        if (!Totp.Verify(Base32.Decode(secret), code, time.GetUtcNow(), out var step))
             throw new InvalidTotpCodeException();
 
         var protectedSecret = protector.Protect(secret);
@@ -38,6 +42,8 @@ public sealed class TotpService(AuthHocDbContext db, TotpSecretProtector protect
         {
             target.TotpSecretProtected = protectedSecret;
             target.TotpEnabled = true;
+            // The confirming code is spent: it cannot also serve as the next sign-in's second factor.
+            target.LastTotpCounter = step;
         }
         await db.SaveChangesAsync(ct);
     }

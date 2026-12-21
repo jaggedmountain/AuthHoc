@@ -12,6 +12,11 @@
   // Affects routes, the derived issuer, and generated redirect URLs.
   "PathBase": "",
 
+  // Hosts this server answers for: ";"-separated, "*.example.com" wildcards allowed. Also bounds X-Forwarded-Host.
+  // With Oidc:Issuer unset, each allowed host is its own issuer (scheme://host{PathBase}) - one deployment, several
+  // issuers. Behind a proxy (Proxy:UseForwardedHeaders) "*" is fine: the proxy only routes the domains it knows.
+  // Exposed directly, outside Development "*" is refused unless Oidc:Issuer is set, so list the domains, e.g.
+  // "auth.example.com;*.tenants.example.com".
   "AllowedHosts": "*",
 
   "Logging": {
@@ -162,6 +167,22 @@
       "AutoRegister": true
     },
 
+    // Per-account lockout. Failed password and TOTP attempts share one counter; only a completed sign-in
+    // resets it. A locked account answers exactly like a wrong password. MaxFailedAttempts 0 turns it off.
+    "Lockout": {
+      "MaxFailedAttempts": 5,
+      "DurationMinutes": 15
+    },
+
+    // Per-client-IP limit on login, TOTP and device-code form posts (429 beyond it), counted per page.
+    // Behind a proxy the client IP is only right once Proxy:UseForwardedHeaders is configured; otherwise
+    // every user shares the proxy's address and one budget.
+    "RateLimit": {
+      "Enabled": true,
+      "PermitLimit": 20,
+      "WindowSeconds": 60
+    },
+
     "Certificate": {
       // None    disabled
       // Kestrel TLS terminates at Kestrel; the certificate is read from the connection.
@@ -207,11 +228,13 @@
     // and the public host name.
     "UseForwardedHeaders": false,
 
-    // CIDRs allowed to set forwarded headers (e.g. "10.0.0.0/8", "172.16.0.0/12"). Empty + no
-    // KnownProxies = forwarded headers are ignored even when UseForwardedHeaders is true.
+    // CIDRs allowed to set forwarded headers. Leave both lists empty to trust the RFC 1918 private ranges
+    // (10/8, 172.16/12, 192.168/16) and loopback - where a proxy in front of a container normally sits.
+    // Setting either list replaces that default. Anything on a trusted network that can reach the app
+    // directly can forge X-Forwarded-*, so the app must only be reachable through the proxy.
     "KnownNetworks": [],
 
-    // Individual proxy IPs allowed to set forwarded headers (e.g. "127.0.0.1").
+    // Individual proxy IPs allowed to set forwarded headers (e.g. "10.0.0.2"). Narrower than the default.
     "KnownProxies": []
   },
 

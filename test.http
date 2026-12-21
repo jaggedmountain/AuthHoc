@@ -276,7 +276,7 @@ grant_type=authorization_code&client_id=spa&code={{code}}&redirect_uri=http%3A%2
 
 
 ###############################################################################################################
-# 7. Authorize-endpoint behaviour, without a browser — look at the Location header
+# 7. Authorize-endpoint behavior, without a browser — look at the Location header
 ###############################################################################################################
 
 ### ✗ OpenID request without redirect_uri → 302 to AuthHoc's own /Error page, never to the client

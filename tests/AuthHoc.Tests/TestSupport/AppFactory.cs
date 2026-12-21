@@ -49,6 +49,11 @@ public class AppFactory : WebApplicationFactory<Program>
             ["Database:ConnectionString"] = $"memory://{_dbName}",
             ["Seed:File"] = null,
             ["Oidc:RequireHttps"] = "false",
+            // Many tests post to /Login from one (absent) client IP; tests that exercise the limiter turn it back on.
+            ["Authentication:RateLimit:Enabled"] = "false",
+            // Outside Development startup refuses AllowedHosts=* with no Oidc:Issuer (HostTrust). These are the hosts
+            // the tests send; the issuer stays host-derived, as in a multi-issuer deployment.
+            ["AllowedHosts"] = "localhost;example.test;*.example.test",
         };
         foreach (var (k, v) in Settings)
             overrides[k] = v;

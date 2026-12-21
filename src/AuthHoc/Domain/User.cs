@@ -26,6 +26,18 @@ public class User
     public string? PasswordHash { get; set; }
     public string? TotpSecretProtected { get; set; }
     public bool TotpEnabled { get; set; }
+
+    /// <summary>
+    /// The TOTP step counter of the last code accepted for this user. A code for this step or an earlier one is
+    /// refused, so a code read over a shoulder or phished cannot be replayed inside its validity window.
+    /// </summary>
+    public long? LastTotpCounter { get; set; }
+
+    /// <summary>Consecutive failed password or TOTP attempts since the last successful sign-in or lockout.</summary>
+    public int FailedSignInCount { get; set; }
+
+    /// <summary>Password and TOTP sign-in are refused for this account until this instant. See <c>SignInLockout</c>.</summary>
+    public DateTimeOffset? LockoutEndsAt { get; set; }
     public string? CertificateThumbprint { get; set; }
     public string? CertificateSubject { get; set; }
     public UserStatus Status { get; set; } = UserStatus.Active;

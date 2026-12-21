@@ -3,7 +3,7 @@ namespace AuthHoc.Security;
 /// <summary>
 /// The single secret a deployment must carry. Everything else — Data Protection keys, OIDC signing keys —
 /// is generated and rotated by the app itself; this is the one value that has to survive, because without it
-/// TOTP enrolments cannot be recovered.
+/// TOTP enrollments cannot be recovered.
 /// </summary>
 public sealed class DataAtRestOptions
 {

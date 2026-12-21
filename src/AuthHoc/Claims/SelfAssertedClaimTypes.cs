@@ -4,7 +4,7 @@ namespace AuthHoc.Claims;
 
 /// <summary>
 /// Which claim types a user may set about themselves. An allowlist, not a denylist: a self-asserted claim is
-/// released to relying clients, so the question is not "is this one dangerous" but "has the user any standing to
+/// released to relying parties, so the question is not "is this one dangerous" but "has the user any standing to
 /// assert it at all". Clients and administrators are unaffected — they may store any claim type for a user.
 /// </summary>
 /// <remarks>

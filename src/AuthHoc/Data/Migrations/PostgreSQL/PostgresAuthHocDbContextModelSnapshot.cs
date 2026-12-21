@@ -17,7 +17,7 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -116,6 +116,7 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                         .HasColumnType("character varying(16)");
 
                     b.Property<DateTimeOffset?>("ConsumedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -166,7 +167,8 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
 
                     b.HasIndex("ChainId");
 
-                    b.HasIndex("HandleHash");
+                    b.HasIndex("HandleHash")
+                        .IsUnique();
 
                     b.HasIndex("UserCodeHash");
 
@@ -394,9 +396,18 @@ namespace AuthHoc.Data.Migrations.PostgreSQL
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("FailedSignInCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("InvitationId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<long?>("LastTotpCounter")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("LockoutEndsAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
