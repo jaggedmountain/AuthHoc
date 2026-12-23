@@ -1,0 +1,81 @@
+@page
+@model SetupModel
+@{
+    ViewData["Title"] = "Set up a passkey";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Set up a passkey</h1>
+
+@if (Model.Username is null)
+{
+    <p class="mt-6 alert-error" role="alert">@SetupModel.LinkInvalid</p>
+    <p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
+        <a href="/Login" class="link">Sign in</a>
+    </p>
+}
+else
+{
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+        An administrator sent this link so you can sign in to <strong class="font-medium">@Model.Username</strong> with a
+        passkey: your device keeps it and unlocks it with your fingerprint, face or PIN. The link works once.
+    </p>
+
+    <form id="passkey-setup" class="mt-6 space-y-5">
+        @Html.AntiForgeryToken()
+        <input type="hidden" id="setup-token" value="@Model.Token" />
+        <div id="passkey-error" class="alert-error hidden" role="alert"></div>
+
+        <div>
+            <label class="field-label" for="passkey-label">Name for this device</label>
+            <input id="passkey-label" class="field-input" maxlength="128" placeholder="e.g. Work laptop" autocomplete="off" />
+        </div>
+
+        <button type="submit" id="passkey-create" class="btn-primary w-full">Create a passkey</button>
+    </form>
+
+    <script src="~/js/passkey.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            const form = document.getElementById("passkey-setup");
+            const button = document.getElementById("passkey-create");
+            const error = document.getElementById("passkey-error");
+            const token = document.getElementById("setup-token").value;
+            const label = "Create a passkey";
+
+            const fail = (message) => {
+                error.textContent = message;
+                error.classList.remove("hidden");
+                button.disabled = false;
+                button.textContent = label;
+            };
+
+            if (!window.authhocPasskey?.supported()) {
+                button.disabled = true;
+                fail("This browser does not support passkeys. Open the link in one that does.");
+                return;
+            }
+
+            form.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                error.classList.add("hidden");
+                button.disabled = true;
+                button.textContent = "Follow your browser…";
+                try {
+                    const response = await window.authhocPasskey.register(
+                        "?handler=Options", "?handler=Verify", form.querySelector("#passkey-label").value.trim(),
+                        { options: { token }, verify: { token } });
+                    const body = await response.json().catch(() => ({}));
+                    if (response.ok) {
+                        window.location.assign(body.redirectTo);
+                        return;
+                    }
+                    fail(body.error ?? "That passkey could not be registered.");
+                } catch (e) {
+                    // NotAllowedError is cancelling or letting it time out — the link still works, so say so.
+                    fail(e?.name === "NotAllowedError" ? "No passkey was created. The link still works; try again." : "That passkey could not be registered.");
+                }
+            });
+        })();
+    </script>
+}

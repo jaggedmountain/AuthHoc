@@ -24,21 +24,28 @@ public sealed class PasskeyService(
 
     public async Task<PasskeyCeremony> BeginRegistrationAsync(User user, CancellationToken ct)
     {
-        var rp = CurrentRelyingParty();
-        var challenge = NewChallenge();
-
         // Offer the authenticator the credentials it already holds for this user so it can refuse a duplicate.
         var existing = await db.PasskeyCredentials
             .Where(c => c.UserId == user.Id)
             .Select(c => c.CredentialId)
             .ToListAsync(ct);
 
+        return Creation(user.Id, user.Username, existing);
+    }
+
+    public PasskeyCeremony BeginRegistration(string userId, string username) => Creation(userId, username, []);
+
+    private PasskeyCeremony Creation(string userId, string username, IReadOnlyList<string> existing)
+    {
+        var rp = CurrentRelyingParty();
+        var challenge = NewChallenge();
+
         var creation = new CredentialCreationOptions(
             Rp: new RelyingPartyEntity(rp.Id, rp.Name),
             User: new UserEntity(
-                Id: Base64Url.Encode(Encoding.UTF8.GetBytes(user.Id)),
-                Name: user.Username,
-                DisplayName: user.Username),
+                Id: Base64Url.Encode(Encoding.UTF8.GetBytes(userId)),
+                Name: username,
+                DisplayName: username),
             Challenge: challenge,
             PubKeyCredParams: [.. CoseKey.SupportedAlgorithms.Select(a => new CredentialParameter(a))],
             Timeout: options.ChallengeLifetimeSeconds * 1000,
@@ -51,7 +58,7 @@ public sealed class PasskeyService(
         return new PasskeyCeremony(challenge, JsonSerializer.Serialize(creation, PasskeyJson.Options));
     }
 
-    public async Task<PasskeyCredential> CompleteRegistrationAsync(
+    public async Task<PasskeyRegistration> CompleteRegistrationAsync(
         User user, string challenge, string responseJson, string? label, CancellationToken ct)
     {
         var rp = CurrentRelyingParty();
@@ -94,7 +101,7 @@ public sealed class PasskeyService(
         db.PasskeyCredentials.Add(credential);
         await db.SaveChangesAsync(ct);
 
-        return credential;
+        return new PasskeyRegistration(credential, authData.UserVerified);
     }
 
     public PasskeyCeremony BeginAuthentication()

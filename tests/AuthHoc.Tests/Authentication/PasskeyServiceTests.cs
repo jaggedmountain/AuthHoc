@@ -47,8 +47,9 @@ public class PasskeyServiceTests : IDisposable
     private async Task<PasskeyCredential> RegisterAsync(VirtualAuthenticator authenticator, string? label = null)
     {
         var ceremony = await Service().BeginRegistrationAsync(_alice, default);
-        return await Service().CompleteRegistrationAsync(
+        var registration = await Service().CompleteRegistrationAsync(
             _alice, ceremony.Challenge, authenticator.RegistrationJson(ceremony.Challenge, RpId, Origin), label, default);
+        return registration.Credential;
     }
 
     private async Task<PasskeyAssertion> AuthenticateAsync(VirtualAuthenticator authenticator, string? userHandle = "alice")

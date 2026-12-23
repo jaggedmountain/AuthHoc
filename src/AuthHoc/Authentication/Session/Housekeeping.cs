@@ -11,7 +11,7 @@ namespace AuthHoc.Authentication;
 /// <summary>
 /// Hourly cleanup; failures are logged, never fatal. Deletes session rows that are ended, or idle past the cookie
 /// lifetime, for longer than <see cref="Retention"/> — and grants nothing can use or check any more: see
-/// <see cref="PruneGrantsAsync"/>.
+/// <see cref="PruneGrantsAsync"/> — and setup links spent or expired for longer than <see cref="Retention"/>.
 /// </summary>
 public sealed class Housekeeping(
     IServiceScopeFactory scopes,
@@ -32,8 +32,10 @@ public sealed class Housekeeping(
             {
                 var sessions = await PruneSessionsAsync(stoppingToken);
                 var grants = await PruneGrantsAsync(stoppingToken);
-                if (sessions + grants > 0)
-                    logger.LogInformation("Removed {Sessions} old session records and {Grants} old grants", sessions, grants);
+                var tokens = await PruneUserTokensAsync(stoppingToken);
+                if (sessions + grants + tokens > 0)
+                    logger.LogInformation("Removed {Sessions} old session records, {Grants} old grants and {Tokens} old setup links",
+                        sessions, grants, tokens);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -66,6 +68,21 @@ public sealed class Housekeeping(
             .Where(s => (s.EndedAt != null && s.EndedAt < cutoff) || s.LastSeenAt < idleCutoff)
             .ToListAsync(ct);
         db.Sessions.RemoveRange(stale);
+        await db.SaveChangesAsync(ct);
+        return stale.Count;
+    }
+
+    /// <summary>Spent or expired user tokens are only history once <see cref="Retention"/> has passed.</summary>
+    public async Task<int> PruneUserTokensAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthHocDbContext>();
+        var cutoff = time.GetUtcNow() - Retention;
+
+        var stale = await db.UserTokens
+            .Where(t => t.ConsumedAt < cutoff || t.ExpiresAt < cutoff)
+            .ToListAsync(ct);
+        db.UserTokens.RemoveRange(stale);
         await db.SaveChangesAsync(ct);
         return stale.Count;
     }

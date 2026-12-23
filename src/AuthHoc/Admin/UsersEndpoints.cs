@@ -1,18 +1,27 @@
 using AuthHoc.Authentication;
+using AuthHoc.Authentication.UserTokens;
 using AuthHoc.Data;
 using AuthHoc.Domain;
+using AuthHoc.Oidc;
 using AuthHoc.Oidc.Extensions;
+using AuthHoc.Pages.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace AuthHoc.Admin;
 
-/// <summary>/api/admin/users — list, read, create, partial update, delete. <c>{id}</c> is a user Id or username.</summary>
+/// <summary>
+/// /api/admin/users — list, read, create, partial update, delete, and passkey setup links. <c>{id}</c> is a user Id
+/// or username.
+/// </summary>
 public static class UsersEndpoints
 {
     private const int DefaultTake = 50;
     private const int MaxTake = 500;
     private const int MaxUsernameLength = 256;
+
+    public static readonly TimeSpan DefaultSetupLinkLifetime = TimeSpan.FromHours(24);
+    public static readonly TimeSpan MaxSetupLinkLifetime = TimeSpan.FromDays(30);
 
     public static RouteGroupBuilder Map(RouteGroupBuilder admin)
     {
@@ -22,6 +31,8 @@ public static class UsersEndpoints
         users.MapPost("", Create).WithName("AdminCreateUser");
         users.MapPatch("/{id}", Patch).WithName("AdminPatchUser");
         users.MapDelete("/{id}", Delete).WithName("AdminDeleteUser");
+        users.MapPost("/{id}/setup-link", CreateSetupLink).WithName("AdminCreateUserSetupLink");
+        users.MapDelete("/{id}/setup-link", RevokeSetupLink).WithName("AdminRevokeUserSetupLink");
         return users;
     }
 
@@ -157,9 +168,67 @@ public static class UsersEndpoints
         // Explicit cascade: the JSON/InMemory providers do not reliably cascade, and there are no navigations.
         db.UserClaims.RemoveRange(await db.UserClaims.Where(c => c.UserId == user.Id).ToListAsync(ct));
         db.Grants.RemoveRange(await db.Grants.Where(g => g.UserId == user.Id).ToListAsync(ct));
+        db.PasskeyCredentials.RemoveRange(await db.PasskeyCredentials.Where(c => c.UserId == user.Id).ToListAsync(ct));
+        db.UserTokens.RemoveRange(await db.UserTokens.Where(t => t.UserId == user.Id).ToListAsync(ct));
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
 
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// Issues a link that lets whoever opens it register a passkey for this account without signing in: the way
+    /// into an account created here without a password, or back into one whose passkeys are lost. The token is in
+    /// the response and nowhere else; issuing another withdraws this one.
+    /// </summary>
+    private static async Task<IResult> CreateSetupLink(
+        string id,
+        CreateSetupLinkRequest? request,
+        AuthHocDbContext db,
+        UserTokenService tokens,
+        PasskeyOptions passkeys,
+        OidcOptions oidc,
+        TimeProvider time,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        var user = await AdminUserLookup.FindAsync(db, id, ct);
+        if (user is null)
+            return TypedResults.NotFound();
+
+        if (!passkeys.Enabled)
+            return Conflict("Passkeys are turned off (Authentication:Passkey:Enabled), so a setup link would lead nowhere.");
+        if (user.Status == UserStatus.Disabled)
+            return Conflict($"'{user.Username}' is disabled; enable the account before sending it a setup link.");
+
+        var now = time.GetUtcNow();
+        var expiresAt = request?.ExpiresAt ?? now + DefaultSetupLinkLifetime;
+        var v = new AdminValidation();
+        if (expiresAt <= now)
+            v.Add("expiresAt", "expiresAt must be in the future.");
+        else if (expiresAt > now + MaxSetupLinkLifetime)
+            v.Add("expiresAt", $"expiresAt can be at most {MaxSetupLinkLifetime.TotalDays:0} days away.");
+        if (v.HasErrors)
+            return v.ToProblem();
+
+        var issued = await tokens.IssueAsync(user.Id, UserTokenPurpose.PasskeySetup, expiresAt, http.User.UserId(), ct);
+        await db.SaveChangesAsync(ct);
+
+        var url = $"{RequestIssuer.From(http.Request, oidc)}/Setup?token={Uri.EscapeDataString(issued.Token)}";
+        return TypedResults.Ok(new SetupLinkDto(url, issued.Token, issued.Entity.ExpiresAt));
+    }
+
+    /// <summary>Withdraws the account's unspent setup link, if it has one. A spent link is already dead.</summary>
+    private static async Task<IResult> RevokeSetupLink(string id, AuthHocDbContext db, UserTokenService tokens, CancellationToken ct)
+    {
+        var user = await AdminUserLookup.FindAsync(db, id, ct);
+        if (user is null)
+            return TypedResults.NotFound();
+
+        if (await tokens.RevokeAsync(user.Id, UserTokenPurpose.PasskeySetup, ct) == 0)
+            return TypedResults.NotFound();
+
+        await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
 

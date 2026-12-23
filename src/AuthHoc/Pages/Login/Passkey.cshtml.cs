@@ -53,7 +53,7 @@ public class LoginPasskeyModel(
             if (assertion.User.Status != UserStatus.Active)
                 return Failed($"user {assertion.User.Id} is {assertion.User.Status}");
 
-            await SessionSignIn.SignInAsync(HttpContext, principals, time, assertion.User, Amr(assertion));
+            await SessionSignIn.SignInAsync(HttpContext, principals, time, assertion.User, Amr(assertion.UserVerified));
             logger.LogInformation("Passkey sign-in for {UserId} using credential {CredentialId}",
                 assertion.User.Id, assertion.Credential.Id);
 
@@ -66,8 +66,8 @@ public class LoginPasskeyModel(
     }
 
     /// <summary>RFC 8176: possession of a key, a presence test, and a second factor when the PIN or biometric was checked.</summary>
-    private static string[] Amr(PasskeyAssertion assertion) =>
-        assertion.UserVerified
+    public static string[] Amr(bool userVerified) =>
+        userVerified
             ? [Constants.Amr.SoftwareKey, Constants.Amr.UserPresence, Constants.Amr.MultiFactor]
             : [Constants.Amr.SoftwareKey, Constants.Amr.UserPresence];
 

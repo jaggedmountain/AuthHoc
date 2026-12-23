@@ -60,10 +60,10 @@ public class AccountPasskeysModel(
 
         try
         {
-            var credential = await passkeys.CompleteRegistrationAsync(
+            var registration = await passkeys.CompleteRegistrationAsync(
                 user, challenge, request.Response.GetRawText(), request.Label, ct);
 
-            return new JsonResult(new { label = credential.Label });
+            return new JsonResult(new { label = registration.Credential.Label });
         }
         catch (PasskeyException)
         {

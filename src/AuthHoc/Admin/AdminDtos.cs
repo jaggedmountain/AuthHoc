@@ -40,6 +40,13 @@ public sealed record PatchUserRequest(
     string? CertificateThumbprint,
     string? CertificateSubject);
 
+/// <param name="ExpiresAt">Omitted is 24 hours from now; at most 30 days.</param>
+public sealed record CreateSetupLinkRequest(DateTimeOffset? ExpiresAt);
+
+/// <param name="Url">The link to send the account's owner: <c>{issuer}/Setup?token=…</c>.</param>
+/// <param name="Token">The plaintext, shown here and nowhere else again.</param>
+public sealed record SetupLinkDto(string Url, string Token, DateTimeOffset ExpiresAt);
+
 // ---- Clients ----
 
 /// <summary>A secret's metadata. <c>Index</c> is its position in the client's secret list and shifts when an earlier secret is deleted.</summary>

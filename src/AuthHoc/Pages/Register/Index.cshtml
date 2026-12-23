@@ -56,6 +56,19 @@ else
     <button type="submit" class="btn-primary w-full">Create account</button>
 </form>
 
+@if (Model.PasskeysEnabled)
+{
+    <p id="passkey-offer" class="mt-4 hidden text-center text-sm">
+        <a href="/Register/Passkey@(string.IsNullOrEmpty(Model.Invite) ? "" : "?invite=" + Uri.EscapeDataString(Model.Invite))" class="link">Create your account with a passkey instead</a>
+        <span class="text-neutral-500 dark:text-neutral-400">— no password needed</span>
+    </p>
+    <script>
+        // Only offer it where it can actually work.
+        if (typeof window.PublicKeyCredential !== "undefined" && navigator.credentials)
+            document.getElementById("passkey-offer").classList.remove("hidden");
+    </script>
+}
+
 <p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
     Already have an account? <a href="/Login" class="link">Sign in</a>
 </p>

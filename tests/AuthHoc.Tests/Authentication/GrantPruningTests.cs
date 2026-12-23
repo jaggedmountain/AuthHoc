@@ -97,3 +97,40 @@ public class GrantPruningTests
         (await PruneAndList()).Should().BeEquivalentTo("superseded-recently", "standing");
     }
 }
+
+public class UserTokenPruningTests
+{
+    private readonly FakeTimeProvider _time = FakeTime.At();
+    private readonly string _dbName = Guid.NewGuid().ToString("n");
+
+    private AuthHocDbContext Db() => DbContextFactory.Create(_dbName);
+
+    [Fact]
+    public async Task Spent_or_expired_links_go_once_past_retention()
+    {
+        var now = _time.GetUtcNow();
+        var old = now - Housekeeping.Retention - TimeSpan.FromMinutes(1);
+        using (var db = Db())
+        {
+            UserToken Token(string id, DateTimeOffset expires, DateTimeOffset? consumed = null) => new()
+            {
+                Id = id, UserId = "u1", TokenHash = id, CreatedAt = old - TimeSpan.FromDays(1), ExpiresAt = expires, ConsumedAt = consumed,
+            };
+            db.UserTokens.AddRange(
+                Token("expired-long-ago", old),
+                Token("spent-long-ago", now + TimeSpan.FromDays(1), consumed: old),
+                Token("expired-recently", now - TimeSpan.FromDays(1)),
+                Token("spent-recently", now + TimeSpan.FromDays(1), consumed: now - TimeSpan.FromDays(1)),
+                Token("live", now + TimeSpan.FromDays(1)));
+            db.SaveChanges();
+        }
+
+        var services = new ServiceCollection().AddScoped(_ => Db()).BuildServiceProvider();
+        var removed = await new Housekeeping(services.GetRequiredService<IServiceScopeFactory>(), new AuthenticationOptions(), _time,
+            NullLogger<Housekeeping>.Instance).PruneUserTokensAsync(default);
+
+        removed.Should().Be(2);
+        using var after = Db();
+        after.UserTokens.Select(t => t.Id).Should().BeEquivalentTo("expired-recently", "spent-recently", "live");
+    }
+}

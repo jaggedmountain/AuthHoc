@@ -1,0 +1,96 @@
+@page
+@model RegisterPasskeyModel
+@{
+    ViewData["Title"] = "Create an account with a passkey";
+}
+<partial name="_Logo" />
+
+<h1 class="mt-8 text-xl font-semibold">Create an account with a passkey</h1>
+<p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+    No password: your device keeps a passkey for this site and unlocks it with your fingerprint, face or PIN.
+    @if (Model.InvitationRequired)
+    {
+        <text>You will need an invitation code from an administrator.</text>
+    }
+    else
+    {
+        <text>With an invitation code your account is ready straight away. Without one it waits for an administrator to approve it.</text>
+    }
+</p>
+
+<form id="passkey-register" class="mt-6 space-y-5" autocomplete="on">
+    @Html.AntiForgeryToken()
+    <div id="passkey-error" class="alert-error hidden" role="alert"></div>
+
+    <div>
+        <label for="username" class="field-label">Username</label>
+        <input id="username" name="username" class="field-input" autocomplete="username webauthn" autocapitalize="none"
+               spellcheck="false" maxlength="@RegisterPasskeyModel.UsernameMaxLength" autofocus required />
+    </div>
+
+    <div>
+        <label for="invite" class="field-label">
+            Invitation code
+            @if (!Model.InvitationRequired)
+            {
+                <span class="font-normal text-neutral-500 dark:text-neutral-400">(optional)</span>
+            }
+        </label>
+        <input id="invite" name="invite" value="@Model.Invite" class="field-input font-mono text-sm" autocomplete="off"
+               spellcheck="false" required="@Model.InvitationRequired" />
+    </div>
+
+    <button type="submit" id="passkey-create" class="btn-primary w-full">Create account with a passkey</button>
+</form>
+
+<p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
+    Rather use a password? <a href="/Register@(string.IsNullOrEmpty(Model.Invite) ? "" : "?invite=" + Uri.EscapeDataString(Model.Invite))" class="link">Create one with a password</a>
+    · <a href="/Login" class="link">Sign in</a>
+</p>
+
+<script src="~/js/passkey.js" asp-append-version="true"></script>
+<script>
+    (() => {
+        const form = document.getElementById("passkey-register");
+        const button = document.getElementById("passkey-create");
+        const error = document.getElementById("passkey-error");
+        const label = "Create account with a passkey";
+
+        const fail = (message) => {
+            error.textContent = message;
+            error.classList.remove("hidden");
+            button.disabled = false;
+            button.textContent = label;
+        };
+
+        if (!window.authhocPasskey?.supported()) {
+            button.disabled = true;
+            fail("This browser does not support passkeys. Create your account with a password instead.");
+            return;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            error.classList.add("hidden");
+            button.disabled = true;
+            button.textContent = "Follow your browser…";
+
+            const username = form.username.value.trim();
+            const invite = form.invite.value.trim() || null;
+            try {
+                const response = await window.authhocPasskey.register(
+                    "?handler=Options", "?handler=Verify", null,
+                    { options: { username, invite }, verify: { invite } });
+                const body = await response.json().catch(() => ({}));
+                if (response.ok) {
+                    window.location.assign(body.redirectTo);
+                    return;
+                }
+                fail(body.error ?? "That passkey could not be registered.");
+            } catch (e) {
+                // NotAllowedError is the user cancelling or letting it time out — not worth alarming them.
+                fail(e?.name === "NotAllowedError" ? "No passkey was created." : "That passkey could not be registered.");
+            }
+        });
+    })();
+</script>

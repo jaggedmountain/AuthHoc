@@ -6,7 +6,15 @@ using Microsoft.AspNetCore.Http;
 namespace AuthHoc.Authentication.Passkey;
 
 /// <param name="UserId">Set for registration, so a challenge issued to one account cannot be spent by another. Null for sign-in.</param>
-public sealed record PasskeyChallengeState(string Challenge, string? UserId, DateTimeOffset IssuedAt);
+/// <param name="NewAccountUsername">
+/// Set only when registering a passkey for an account that does not exist yet: the username the authenticator was
+/// shown, bound to <paramref name="UserId"/> (the passkey's user handle) so neither can be swapped before the account
+/// is created.
+/// </param>
+public sealed record PasskeyChallengeState(string Challenge, string? UserId, DateTimeOffset IssuedAt, string? NewAccountUsername = null);
+
+/// <summary>A new-account registration waiting for its passkey: the challenge, and the id and username the account will get.</summary>
+public sealed record PendingPasskeyAccount(string Challenge, string UserId, string Username);
 
 /// <summary>
 /// Holds the pending ceremony challenge in a short-lived, DataProtection-sealed, HttpOnly cookie — the same shape
@@ -20,9 +28,15 @@ public sealed class PasskeyChallengeCookie(IDataProtectionProvider protection, P
 
     private readonly IDataProtector _protector = protection.CreateProtector(Purpose);
 
-    public void Issue(HttpResponse response, string challenge, string? userId)
+    public void Issue(HttpResponse response, string challenge, string? userId) =>
+        Write(response, new PasskeyChallengeState(challenge, userId, time.GetUtcNow()));
+
+    /// <summary>For registering an account together with its first passkey. Spent only by <see cref="ConsumeNewAccount"/>.</summary>
+    public void IssueNewAccount(HttpResponse response, string challenge, string userId, string username) =>
+        Write(response, new PasskeyChallengeState(challenge, userId, time.GetUtcNow(), username));
+
+    private void Write(HttpResponse response, PasskeyChallengeState state)
     {
-        var state = new PasskeyChallengeState(challenge, userId, time.GetUtcNow());
         var payload = _protector.Protect(JsonSerializer.Serialize(state));
         response.Cookies.Append(Name, payload, CookieOptions(response.HttpContext, Lifetime));
     }
@@ -36,13 +50,28 @@ public sealed class PasskeyChallengeCookie(IDataProtectionProvider protection, P
         var state = Read(request);
         Clear(response);
 
-        if (state is null)
+        // A new-account challenge is never spendable here: that flow has its own consumer.
+        if (state is null || state.NewAccountUsername is not null)
             return null;
 
         if (!string.Equals(state.UserId, expectedUserId, StringComparison.Ordinal))
             return null;
 
         return state.Challenge;
+    }
+
+    /// <summary>
+    /// The pending new-account registration, or null when there is none or the challenge was issued for sign-in or
+    /// for an existing account. Always clears the cookie, like <see cref="Consume"/>.
+    /// </summary>
+    public PendingPasskeyAccount? ConsumeNewAccount(HttpRequest request, HttpResponse response)
+    {
+        var state = Read(request);
+        Clear(response);
+
+        return state is { UserId: { } userId, NewAccountUsername: { } username }
+            ? new PendingPasskeyAccount(state.Challenge, userId, username)
+            : null;
     }
 
     public void Clear(HttpResponse response) =>

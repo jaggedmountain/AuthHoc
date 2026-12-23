@@ -24,7 +24,7 @@ public class UserRegistrationTests : IDisposable
     private InvitationService Invitations() => new(_db, _time);
 
     private UserRegistration Registration() => new(
-        _db, Invitations(), new PasswordHasher<User>(), _registration, _invitations, _time);
+        _db, Invitations(), new PasswordHasher<User>(), NSubstitute.Substitute.For<IPasskeyService>(), _registration, _invitations, _time);
 
     /// <summary>Issues an invitation and returns its token.</summary>
     private string Invite(int uses = 1, DateTimeOffset? expiresAt = null, string? label = null)

@@ -33,9 +33,19 @@
     const supported = () =>
         typeof window.PublicKeyCredential !== "undefined" && !!navigator.credentials;
 
-    /** Registration: navigator.credentials.create(). */
-    async function register(optionsUrl, verifyUrl, label) {
-        const options = await (await fetch(optionsUrl)).json();
+    /**
+     * Registration: navigator.credentials.create().
+     * `request.options`, when given, is POSTed as JSON to get the options (a new account sends its username there);
+     * `request.verify` adds fields to the verify body. A refused options request is returned as-is, like a refused
+     * verify, so the caller reads `{ error }` from whichever response is not ok.
+     */
+    async function register(optionsUrl, verifyUrl, label, request) {
+        const optionsResponse = request?.options
+            ? await postJson(optionsUrl, request.options)
+            : await fetch(optionsUrl);
+        if (!optionsResponse.ok) return optionsResponse;
+
+        const options = await optionsResponse.json();
         options.challenge = fromBase64Url(options.challenge);
         options.user.id = fromBase64Url(options.user.id);
         for (const credential of options.excludeCredentials ?? []) {
@@ -46,6 +56,7 @@
         if (!created) throw new Error("No credential was created.");
 
         return postJson(verifyUrl, {
+            ...(request?.verify ?? {}),
             label,
             response: {
                 id: created.id,

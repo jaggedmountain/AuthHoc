@@ -4,8 +4,10 @@ using AuthHoc.Authentication;
 using AuthHoc.Authentication.Invitations;
 using AuthHoc.Domain;
 using AuthHoc.Pages.Login;
+using AuthHoc.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AuthHoc.Pages.Register;
 
@@ -14,10 +16,12 @@ namespace AuthHoc.Pages.Register;
 /// with a valid one it is already approved and signs straight in. An <c>?invite=</c> in the link prefills
 /// the field, so an admin can hand out a single URL.
 /// </summary>
+[EnableRateLimiting(SignInRateLimiting.Policy)]
 public class RegisterModel(
     UserRegistration registration,
     PasswordPolicy passwords,
     RegistrationOptions options,
+    PasskeyOptions passkeys,
     ISessionPrincipalFactory principals,
     TimeProvider time) : PageModel
 {
@@ -45,6 +49,9 @@ public class RegisterModel(
     public string? Invite { get; set; }
 
     public bool InvitationRequired => options.RequireInvitation;
+
+    /// <summary>Whether to offer registering with a passkey instead; the script hides it if the browser cannot.</summary>
+    public bool PasskeysEnabled => passkeys.Enabled;
 
     public IActionResult OnGet() => options.Enabled ? Page() : NotFound();
 
@@ -77,40 +84,30 @@ public class RegisterModel(
 
     private IActionResult Rejected(RegistrationResult result)
     {
-        switch (result.Failure)
-        {
-            case RegistrationFailure.Disabled:
-                return NotFound();
+        if (result.Failure == RegistrationFailure.Disabled)
+            return NotFound();
 
-            case RegistrationFailure.UsernameTaken:
-                ModelState.AddModelError(nameof(Username), UsernameTaken);
-                break;
-
-            case RegistrationFailure.InvitationRequired:
-                ModelState.AddModelError(nameof(Invite), "An invitation is required to register on this server.");
-                break;
-
-            case RegistrationFailure.InvitationInvalid:
-                ModelState.AddModelError(nameof(Invite), Describe(result.Rejection));
-                break;
-
-            default:
-                ModelState.AddModelError(string.Empty, RetryMessage);
-                break;
-        }
-
+        var (field, message) = Describe(result);
+        ModelState.AddModelError(field, message);
         return Page();
     }
 
     /// <summary>
-    /// The holder of a token already has it, so naming the reason costs nothing and saves them guessing.
-    /// An unrecognised token stays vague — that one might be a guess.
+    /// The form field a refused registration belongs to, and what to tell the person. Shared with the passkey page.
+    /// The holder of an invitation already has it, so naming why it was refused costs nothing and saves them guessing;
+    /// an unrecognised token stays vague — that one might be a guess.
     /// </summary>
-    private static string Describe(InvitationRejection rejection) => rejection switch
+    public static (string Field, string Message) Describe(RegistrationResult result) => result.Failure switch
     {
-        InvitationRejection.Expired => "That invitation has expired.",
-        InvitationRejection.Exhausted => "That invitation has already been used.",
-        InvitationRejection.Revoked => "That invitation is no longer valid.",
-        _ => "That invitation code is not valid.",
+        RegistrationFailure.UsernameTaken => (nameof(Username), UsernameTaken),
+        RegistrationFailure.InvitationRequired => (nameof(Invite), "An invitation is required to register on this server."),
+        RegistrationFailure.InvitationInvalid => (nameof(Invite), result.Rejection switch
+        {
+            InvitationRejection.Expired => "That invitation has expired.",
+            InvitationRejection.Exhausted => "That invitation has already been used.",
+            InvitationRejection.Revoked => "That invitation is no longer valid.",
+            _ => "That invitation code is not valid.",
+        }),
+        _ => (string.Empty, RetryMessage),
     };
 }

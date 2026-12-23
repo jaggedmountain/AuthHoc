@@ -636,9 +636,42 @@ IP; passkeys are the exception.
 
 ### Accounts with no password
 
-A user can have a passkey and no password at all — create them without one through the Admin API, then let
-them enroll. `/Account/Passkeys` refuses to remove the last passkey of a user who has no password, so nobody
-locks themselves out through the UI. An administrator can always set a password or clear credentials.
+A user can have a passkey and no password at all. They create one at `/Register/Passkey` (linked from
+`/Register` when the browser supports passkeys): username, optional invitation, then the browser's passkey
+prompt. Invitations and the review queue work exactly as for password registration (section 10). The account,
+its passkey and the invitation use are saved together once the passkey verifies, so an abandoned or failed
+attempt leaves nothing behind.
+
+`/Account/Passkeys` refuses to remove the last passkey of a user who has no password, so nobody locks themselves
+out through the UI.
+
+### Setup links
+
+An administrator can send anyone with an account a link that registers a passkey for it, no sign-in needed:
+the way into an account created through the Admin API without a password, and the way back in for someone who
+has lost every passkey.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+     -d '{"expiresAt":"2026-12-24T17:00:00Z"}' $BASE/api/admin/users/jo/setup-link
+```
+```json
+{ "url": "https://auth.example.test/Setup?token=Qm9i…", "token": "Qm9i…", "expiresAt": "2026-12-24T17:00:00+00:00" }
+```
+
+- The link is good once, and for 24 hours when `expiresAt` is omitted (30 days at most). Only its hash is
+  stored, so a lost link has to be reissued. Issuing a new one withdraws the old;
+  `DELETE /api/admin/users/{id}/setup-link` withdraws it outright.
+- Opening it spends nothing, so mail scanners and link previews are harmless. It is spent only in the save that
+  stores the passkey; a cancelled or failed prompt leaves it usable.
+- An active account is signed in straight away, with the same `amr` as a passkey sign-in. An account still in
+  review gets its passkey but no session until it is approved. Disabled accounts get no link, and a link stops
+  working if its account is disabled.
+- The link *is* the credential until it is used: whoever opens it first gets a passkey on the account. Send it
+  over a channel only its owner reads, and keep the expiry short.
+- The URL is built from `Oidc:Issuer`, or from the host the Admin API request arrived on. Passkeys are bound to
+  that host (or `Authentication:Passkey:RelyingPartyId`), so call the API on the host people sign in at.
+- Spent and expired links are deleted by the hourly cleanup a week after they stop working.
 
 ### What sign-in records
 
@@ -719,7 +752,8 @@ A registered account keeps the `invitationId` it used, so you can see which invi
   people racing for the last use cannot both win.
 - A wrong or expired code is an error on the form, not a silent fall-back to the queue: someone who was given a
   code should find out it did not work rather than quietly joining a queue nobody is watching.
-- Registration always sets a password. Users can add a passkey afterwards at `/Account/Passkeys` (section 9).
+- Registration sets either a password (`/Register`) or a passkey (`/Register/Passkey`, section 9). Either kind of
+  account can add passkeys later at `/Account/Passkeys`.
 - `Registration:Enabled=false` hides `/Register` entirely and removes the link from the sign-in page.
 
 ---
@@ -941,7 +975,7 @@ password hashes, secret hashes or TOTP secrets.
 
 | Resource | Routes |
 |---|---|
-| Users | `GET /users?status=&q=&skip=&take=` (take ≤ 500) · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims) |
+| Users | `GET /users?status=&q=&skip=&take=` (take ≤ 500) · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims, passkeys and setup links) · `POST /users/{id}/setup-link` (`expiresAt?`; URL and token returned once) · `DELETE /users/{id}/setup-link` — see [Setup links](#setup-links) |
 | Clients | `GET /clients` · `GET /clients/{id}` · `POST /clients` · `PUT /clients/{id}` · `DELETE /clients/{id}` · `POST /clients/{id}/secrets` (generates a secret, returns the plaintext **once**) · `DELETE /clients/{id}/secrets/{index}` |
 | Resources | `GET /resources` · `GET /resources/{id}` · `POST /resources` · `PUT /resources/{id}` · `DELETE /resources/{id}` |
 | Review | `GET /review` (users in `PendingReview`, with certificate subject/thumbprint) · `POST /review/{id}/approve` → Active · `POST /review/{id}/reject` → Disabled |
