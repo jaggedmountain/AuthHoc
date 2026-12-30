@@ -40,6 +40,9 @@ public sealed record PatchUserRequest(
     string? CertificateThumbprint,
     string? CertificateSubject);
 
+/// <summary>A passkey's metadata; the public key stays server-side.</summary>
+public sealed record PasskeyDto(string Id, string Label, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, bool BackupEligible);
+
 /// <param name="ExpiresAt">Omitted is 24 hours from now; at most 30 days.</param>
 public sealed record CreateSetupLinkRequest(DateTimeOffset? ExpiresAt);
 

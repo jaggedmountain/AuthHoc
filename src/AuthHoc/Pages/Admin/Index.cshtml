@@ -4,6 +4,7 @@
     ViewData["Title"] = "Administration";
     (string Page, string Label, int Count, string Hint)[] cards =
     [
+        ("/Admin/Users", "Users", Model.Users, "Accounts, sign-in methods, setup links"),
         ("/Admin/Clients", "Clients", Model.Clients, "Registered applications"),
         ("/Admin/Resources", "Resources", Model.Resources, "APIs and their scopes"),
         ("/Admin/Grants", "Live grants", Model.LiveGrants, "Codes, refresh tokens, consents, device requests"),
@@ -27,5 +28,9 @@
 
 @if (Model.AwaitingReview > 0)
 {
-    <p class="alert-info mt-6">@Model.AwaitingReview account(s) awaiting review — approve or reject them through the Admin API (<code>/api/admin/review</code>).</p>
+    <p class="alert-info mt-6">
+        @Model.AwaitingReview account(s) awaiting review —
+        <a asp-page="/Admin/Users" asp-route-status="@UserStatus.PendingReview" class="link">review them</a>:
+        set Active to approve, Disabled to reject.
+    </p>
 }

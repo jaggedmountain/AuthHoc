@@ -10,6 +10,7 @@ public static class AdminServiceCollectionExtensions
     {
         services.AddSingleton(options);
         services.AddScoped<AdminRevocation>();
+        services.AddScoped<AdminUsers>();
         return services;
     }
 }

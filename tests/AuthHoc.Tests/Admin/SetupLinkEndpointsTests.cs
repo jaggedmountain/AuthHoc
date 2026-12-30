@@ -112,4 +112,21 @@ public class SetupLinkEndpointsTests : IDisposable
 
         (await _factory.QueryAsync(db => db.UserTokens.CountAsync())).Should().Be(0);
     }
+
+    [Fact]
+    public async Task Passkeys_are_listed_without_keys_and_removed_one_at_a_time()
+    {
+        await SeedUserAsync("u1", "hana");
+        await _factory.SeedAsync(db => db.PasskeyCredentials.AddRange(
+            new PasskeyCredential { Id = "pk1", UserId = "u1", CredentialId = "c1", PublicKeyCose = [1], Label = "Laptop" },
+            new PasskeyCredential { Id = "pk2", UserId = "u1", CredentialId = "c2", PublicKeyCose = [1], Label = "Phone" }));
+
+        var listed = await Admin().GetFromJsonAsync<JsonElement>("/api/admin/users/hana/passkeys");
+        listed.EnumerateArray().Select(p => p.GetProperty("label").GetString()).Should().BeEquivalentTo("Laptop", "Phone");
+        listed[0].TryGetProperty("publicKeyCose", out _).Should().BeFalse();
+
+        (await Admin().DeleteAsync("/api/admin/users/u1/passkeys/pk1")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Admin().DeleteAsync("/api/admin/users/u1/passkeys/pk1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await _factory.QueryAsync(db => db.PasskeyCredentials.Select(c => c.Id).ToListAsync())).Should().Equal("pk2");
+    }
 }

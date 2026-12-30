@@ -1,0 +1,132 @@
+@page
+@model AdminUsersModel
+@{
+    ViewData["Title"] = "Users";
+}
+<h1 class="text-xl font-semibold">Users</h1>
+<div class="mt-4"><partial name="_AdminNav" /></div>
+@if (Model.Message is not null)
+{
+    <p class="alert-info mt-4" role="status">@Model.Message</p>
+}
+
+@if (Model.Created is { } created)
+{
+    <div class="mt-6 rounded-xl p-4 ring-2 ring-sun-500 dark:ring-sun-400" role="status">
+        <p class="font-semibold">
+            Created <a asp-page="/Admin/User" asp-route-id="@created.Id" class="link">@created.Username</a>.
+        </p>
+        @if (Model.CreatedLink is { } link)
+        {
+            <p class="mt-2 text-sm">Passkey setup link — copy it now; it won't be shown again. It works once, until @AdminFormat.When(link.ExpiresAt).</p>
+            <p class="mt-2 break-all font-mono text-sm select-all">@link.Url</p>
+        }
+        else if (Model.CreatedLinkProblem is { } problem)
+        {
+            <p class="mt-2 text-sm">No setup link: @problem</p>
+        }
+    </div>
+}
+
+<details class="mt-6 rounded-xl p-4 ring-1 ring-neutral-200 dark:ring-neutral-800" open="@(!ViewData.ModelState.IsValid)">
+    <summary class="cursor-pointer font-semibold">Create a user</summary>
+    <form method="post" asp-page-handler="Create" class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div asp-validation-summary="ModelOnly" class="alert-error sm:col-span-2" role="alert"></div>
+        <div>
+            <label asp-for="Create.Username" class="field-label">Username</label>
+            <input asp-for="Create.Username" class="field-input" autocomplete="off" autocapitalize="none" spellcheck="false" />
+            <span asp-validation-for="Create.Username" class="field-error"></span>
+        </div>
+        <div>
+            <label asp-for="Create.Password" class="field-label">
+                Password <span class="font-normal text-neutral-500 dark:text-neutral-400">(optional)</span>
+            </label>
+            <input asp-for="Create.Password" class="field-input" autocomplete="new-password" />
+            <span asp-validation-for="Create.Password" class="field-error"></span>
+        </div>
+        <div>
+            <label asp-for="Create.Roles" class="field-label">
+                Roles <span class="font-normal text-neutral-500 dark:text-neutral-400">(space-separated)</span>
+            </label>
+            <input asp-for="Create.Roles" class="field-input" placeholder="e.g. admin" autocomplete="off" />
+        </div>
+        <div>
+            <label asp-for="Create.Status" class="field-label">Status</label>
+            <select asp-for="Create.Status" asp-items="Html.GetEnumSelectList<UserStatus>()" class="field-input"></select>
+        </div>
+        @if (Model.PasskeysEnabled)
+        {
+            <label class="flex items-center gap-2 text-sm sm:col-span-2">
+                <input asp-for="Create.SendSetupLink" />
+                Issue a passkey setup link to send to them (24 hours, single use)
+            </label>
+        }
+        <div class="sm:col-span-2">
+            <button type="submit" class="btn-primary">Create user</button>
+        </div>
+    </form>
+</details>
+
+<form method="get" class="mt-6 flex flex-wrap items-end gap-3">
+    <div class="min-w-48 flex-1">
+        <label for="q" class="field-label">Search</label>
+        <input id="q" name="q" value="@Model.Query" class="field-input" placeholder="Username contains…" />
+    </div>
+    <div>
+        <label for="status" class="field-label">Status</label>
+        <select id="status" name="status" class="field-input">
+            <option value="">Any</option>
+            @foreach (var status in Enum.GetValues<UserStatus>())
+            {
+                <option value="@status" selected="@(Model.StatusFilter == status)">@status</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="btn-secondary">Filter</button>
+</form>
+
+<p class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+    @Model.Total user(s)@(Model.Total > Model.Users.Count ? $", showing {Model.Skip + 1}–{Model.Skip + Model.Users.Count}" : "").
+</p>
+
+@if (Model.Users.Count > 0)
+{
+    <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <tr><th class="py-2 pr-4">Username</th><th class="py-2 pr-4">Status</th><th class="py-2 pr-4">Roles</th><th class="py-2 pr-4">Signs in with</th><th class="py-2">Created</th></tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+            @foreach (var u in Model.Users)
+            {
+                var methods = new List<string>();
+                if (u.PasswordHash is not null) { methods.Add(u.TotpEnabled ? "password + TOTP" : "password"); }
+                if (Model.PasskeyCounts.GetValueOrDefault(u.Id) is var keys and > 0) { methods.Add(keys == 1 ? "1 passkey" : $"{keys} passkeys"); }
+                if (u.CertificateThumbprint is not null || u.CertificateSubject is not null) { methods.Add("certificate"); }
+                <tr>
+                    <td class="py-2 pr-4"><a asp-page="/Admin/User" asp-route-id="@u.Id" class="link">@u.Username</a></td>
+                    <td class="py-2 pr-4"><span class="@(u.Status == UserStatus.Active ? "badge-neutral" : "badge-accent")">@u.Status</span></td>
+                    <td class="py-2 pr-4 text-xs">@(string.IsNullOrEmpty(u.Roles) ? "—" : u.Roles)</td>
+                    <td class="py-2 pr-4 text-xs">@(methods.Count == 0 ? "nothing yet" : string.Join(", ", methods))</td>
+                    <td class="py-2 text-xs">@AdminFormat.When(u.CreatedAt)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.Skip > 0 || Model.Skip + Model.Users.Count < Model.Total)
+    {
+        <nav class="mt-4 flex justify-between text-sm" aria-label="Pages">
+            @if (Model.Skip > 0)
+            {
+                <a href="@Model.PageLink(Math.Max(0, Model.Skip - AdminUsersModel.PageSize))" class="link">← Previous</a>
+            }
+            else { <span></span> }
+            @if (Model.Skip + Model.Users.Count < Model.Total)
+            {
+                <a href="@Model.PageLink(Model.Skip + AdminUsersModel.PageSize)" class="link">Next →</a>
+            }
+        </nav>
+    }
+}

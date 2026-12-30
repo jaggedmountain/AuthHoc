@@ -765,21 +765,29 @@ Users with the `admin` role get an **Admin** link in the header, leading to `/Ad
 | Page | Shows |
 |---|---|
 | Overview | Counts for each area, and how many accounts are awaiting review |
+| Users | Every account, searchable by name and filterable by status, with how each signs in; a form to create one |
+| User | One account (`/Admin/User/{id}`): status and roles, password reset, TOTP removal, passkeys, client-certificate binding, setup link, delete |
 | Clients | Every client: grants, scopes, ID-token scopes, live secrets, redirect URIs; badges for public, seed-managed, skips consent |
 | Resources | Each resource (token audience) and the claims each of its scopes releases |
 | Grants | Live grants — codes, refresh tokens, consents, device requests not yet spent, revoked or expired; newest 200 |
 | Sessions | Who is signed in: methods used, when they signed in, last seen, IP and browser; your own marked "you" |
 | Invitations | Every invitation and its state, and a form to generate one — the link and code are shown once |
 
-Two actions besides generating invitations:
+**Users.** Creating an account without a password can issue its passkey setup link in the same step; the link
+is shown once, on that response, like an invitation (see [Setup links](#setup-links)). An account's own page
+issues, replaces or withdraws its link, and removes passkeys — a lost device. Accounts awaiting review are the
+`PendingReview` filter on Users: set one Active to approve it, Disabled to reject it. Changes go through the same
+rules as `/api/admin/users`. An admin cannot disable, demote or delete their own account from these pages.
+
+Two actions on the other pages:
 
 - **Revoke** a grant. A refresh token takes its whole rotation chain with it — and so every access token issued
   from that chain, which the bearer handler then refuses. A code, consent or device request is revoked alone.
 - **End** a session. Its cookie is refused from the next request, and the grants issued during it are revoked
   too, so the user can't carry on through an app on a refresh token. Ending your own session signs you out.
 
-Both are logged with the acting admin's name. Approving accounts and managing clients stay with the Admin
-API (§2). Anyone else signed in gets an access-denied page; anyone not signed in is sent to sign in.
+These and the changes to users are logged with the acting admin's id. Managing clients and resources stays
+with the Admin API (§13). Anyone else signed in gets an access-denied page; anyone not signed in is sent to sign in.
 
 **Sessions are recorded.** A session is still just the signed cookie, but each sign-in now also writes a row
 — whichever way the user signed in — that sign-out marks ended. Last-seen is updated at most every five
@@ -975,7 +983,7 @@ password hashes, secret hashes or TOTP secrets.
 
 | Resource | Routes |
 |---|---|
-| Users | `GET /users?status=&q=&skip=&take=` (take ≤ 500) · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims, passkeys and setup links) · `POST /users/{id}/setup-link` (`expiresAt?`; URL and token returned once) · `DELETE /users/{id}/setup-link` — see [Setup links](#setup-links) |
+| Users | `GET /users?status=&q=&skip=&take=` (take ≤ 500) · `GET /users/{id}` · `POST /users` (`username`, `password?`, `roles`, `status`) · `PATCH /users/{id}` (status, roles, password reset, clear TOTP, set/clear certificate thumbprint/subject) · `DELETE /users/{id}` (cascades claims, passkeys and setup links) · `GET /users/{id}/passkeys` · `DELETE /users/{id}/passkeys/{passkeyId}` · `POST /users/{id}/setup-link` (`expiresAt?`; URL and token returned once) · `DELETE /users/{id}/setup-link` — see [Setup links](#setup-links) |
 | Clients | `GET /clients` · `GET /clients/{id}` · `POST /clients` · `PUT /clients/{id}` · `DELETE /clients/{id}` · `POST /clients/{id}/secrets` (generates a secret, returns the plaintext **once**) · `DELETE /clients/{id}/secrets/{index}` |
 | Resources | `GET /resources` · `GET /resources/{id}` · `POST /resources` · `PUT /resources/{id}` · `DELETE /resources/{id}` |
 | Review | `GET /review` (users in `PendingReview`, with certificate subject/thumbprint) · `POST /review/{id}/approve` → Active · `POST /review/{id}/reject` → Disabled |

@@ -10,6 +10,9 @@ internal sealed partial class AdminValidation
 
     public bool HasErrors => _errors.Count > 0;
 
+    public IReadOnlyDictionary<string, string[]> Errors =>
+        _errors.ToDictionary(e => e.Key, e => e.Value.ToArray(), StringComparer.Ordinal);
+
     public AdminValidation Add(string field, string message)
     {
         if (!_errors.TryGetValue(field, out var list))
@@ -18,8 +21,7 @@ internal sealed partial class AdminValidation
         return this;
     }
 
-    public IResult ToProblem() =>
-        TypedResults.ValidationProblem(_errors.ToDictionary(e => e.Key, e => e.Value.ToArray(), StringComparer.Ordinal));
+    public IResult ToProblem() => TypedResults.ValidationProblem(Errors);
 
     /// <summary>Required, at most <paramref name="maxLength"/>, and limited to RFC 3986 unreserved characters.</summary>
     public string? RequireUrlSafeId(string field, string? value, int maxLength)
