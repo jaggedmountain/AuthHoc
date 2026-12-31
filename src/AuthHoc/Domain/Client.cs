@@ -9,6 +9,18 @@ public class Client
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
 
+    /// <summary>
+    /// OIDC Front-Channel Logout 1.0: loaded in a hidden iframe when a session this client took part in signs out in
+    /// the browser, with <c>iss</c> and <c>sid</c> added to the query. Null opts out.
+    /// </summary>
+    public string? FrontchannelLogoutUri { get; set; }
+
+    /// <summary>
+    /// OIDC Back-Channel Logout 1.0: sent a signed <c>logout_token</c> (with <c>sub</c> and <c>sid</c>) whenever a session
+    /// this client took part in ends — by sign-out, an administrator, or the account becoming unusable. Null opts out.
+    /// </summary>
+    public string? BackchannelLogoutUri { get; set; }
+
     /// <summary>Space-delimited; see <see cref="Constants.GrantTypes"/>.</summary>
     public string AllowedGrants { get; set; } = Constants.GrantTypes.AuthorizationCode;
 

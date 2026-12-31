@@ -11,6 +11,8 @@ public static class AdminServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddScoped<AdminRevocation>();
         services.AddScoped<AdminUsers>();
+        services.AddScoped<AdminClients>();
+        services.AddScoped<AdminResources>();
         return services;
     }
 }

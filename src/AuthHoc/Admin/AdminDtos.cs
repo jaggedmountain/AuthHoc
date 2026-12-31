@@ -76,7 +76,9 @@ public sealed record ClientDto(
     bool SkipConsent,
     string IdTokenScopes,
     bool SeedManaged,
-    ClientDurationsDto Durations);
+    ClientDurationsDto Durations,
+    string? FrontchannelLogoutUri,
+    string? BackchannelLogoutUri);
 
 /// <summary>
 /// Body for POST (Id required) and PUT (Id optional, must match the route when present). PUT is a full replace:
@@ -93,7 +95,9 @@ public sealed record ClientRequest(
     bool? RequirePkce,
     bool? SkipConsent,
     ClientDurationsDto? Durations,
-    string? IdTokenScopes = null);
+    string? IdTokenScopes = null,
+    string? FrontchannelLogoutUri = null,
+    string? BackchannelLogoutUri = null);
 
 public sealed record CreateSecretRequest(string? Description, DateTimeOffset? ExpiresAt);
 

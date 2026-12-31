@@ -30,6 +30,14 @@ public sealed record DiscoveryDocument(
     /// <summary>The <c>acr</c> values ID tokens report; see <see cref="Tokens.Acr"/>.</summary>
     [JsonPropertyName("acr_values_supported")] public IReadOnlyList<string> AcrValuesSupported => Tokens.Acr.Supported;
 
+    /// <summary>Front-Channel Logout 1.0 §3: iframes get <c>iss</c> and <c>sid</c>.</summary>
+    [JsonPropertyName("frontchannel_logout_supported")] public bool FrontchannelLogoutSupported => true;
+    [JsonPropertyName("frontchannel_logout_session_supported")] public bool FrontchannelLogoutSessionSupported => true;
+
+    /// <summary>Back-Channel Logout 1.0 §2.1: logout tokens carry <c>sid</c>.</summary>
+    [JsonPropertyName("backchannel_logout_supported")] public bool BackchannelLogoutSupported => true;
+    [JsonPropertyName("backchannel_logout_session_supported")] public bool BackchannelLogoutSessionSupported => true;
+
     /// <summary>RFC 9207: every authorization response, success or error, carries <c>iss</c>.</summary>
     [JsonPropertyName("authorization_response_iss_parameter_supported")] public bool AuthorizationResponseIssParameterSupported => true;
 }

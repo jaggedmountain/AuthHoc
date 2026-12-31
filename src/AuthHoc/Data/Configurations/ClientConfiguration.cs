@@ -15,6 +15,8 @@ public sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
         b.Property(x => x.Secrets).HasJsonConversion();
         b.Property(x => x.RedirectUris).HasJsonConversion();
         b.Property(x => x.PostLogoutRedirectUris).HasJsonConversion();
+        b.Property(x => x.FrontchannelLogoutUri).HasMaxLength(2048);
+        b.Property(x => x.BackchannelLogoutUri).HasMaxLength(2048);
         b.Property(x => x.Durations).HasJsonObjectConversion();
         b.Ignore(x => x.IsPublic);
     }

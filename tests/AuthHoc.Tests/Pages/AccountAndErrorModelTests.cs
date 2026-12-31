@@ -13,7 +13,7 @@ public class AccountAndErrorModelTests
     {
         _db.Users.Add(Builders.AUser().WithId("u1").WithTotp("protected").Build());
         await _db.SaveChangesAsync();
-        var model = new AccountModel(_db);
+        var model = new AccountModel(_db, TimeProvider.System);
         PageTest.Host(model, PageTest.SignedIn(sub: "u1", name: "alice", roles: ["admin", "dev"], amr: ["pwd", "otp"], authTime: 1767268800));
 
         await model.OnGetAsync(CancellationToken.None);
@@ -28,7 +28,7 @@ public class AccountAndErrorModelTests
     [Fact]
     public async Task Account_tolerates_a_principal_with_no_stored_user()
     {
-        var model = new AccountModel(_db);
+        var model = new AccountModel(_db, TimeProvider.System);
         PageTest.Host(model, PageTest.SignedIn(sub: "ghost"));
 
         await model.OnGetAsync(CancellationToken.None);

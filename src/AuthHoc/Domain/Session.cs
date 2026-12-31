@@ -22,6 +22,12 @@ public class Session
     /// <summary>Signed out, or ended because the account became unusable. An ended session's cookie is refused.</summary>
     public DateTimeOffset? EndedAt { get; set; }
 
+    /// <summary>
+    /// The issuer the session was signed in under — the host its cookie belongs to, which is the issuer every client in
+    /// it saw. Logout notifications are signed as this issuer. Null for sessions recorded before it was.
+    /// </summary>
+    public string? Issuer { get; set; }
+
     public string? UserAgent { get; set; }
     public string? RemoteIp { get; set; }
 }

@@ -5,6 +5,11 @@
 }
 <h1 class="text-xl font-semibold">Clients</h1>
 <div class="mt-4"><partial name="_AdminNav" /></div>
+@if (Model.Message is not null)
+{
+    <p class="alert-info mt-4" role="status">@Model.Message</p>
+}
+<p class="mt-6"><a asp-page="/Admin/Client" class="btn-primary">New client</a></p>
 
 @if (Model.Clients.Count == 0)
 {
@@ -23,7 +28,7 @@ else
                 var live = c.Secrets.Count(s => s.ExpiresAt is null || s.ExpiresAt > Model.Now);
                 <tr class="align-top">
                     <td class="py-3 pr-4">
-                        <p class="font-mono font-medium">@c.Id</p>
+                        <a asp-page="/Admin/Client" asp-route-id="@c.Id" class="link font-mono">@c.Id</a>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">@c.Name</p>
                         <p class="mt-1 flex flex-wrap gap-1">
                             @if (!c.Enabled) { <span class="badge-neutral">disabled</span> }

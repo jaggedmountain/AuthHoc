@@ -36,6 +36,11 @@ public static class OidcFlowsRegistration
         services.AddScoped<UserInfoEndpoint>();
         services.AddSingleton<IdTokenHint>();
         services.AddScoped<EndSessionEndpoint>();
+        services.AddSingleton<BackchannelLogoutQueue>();
+        services.AddSingleton<LogoutTokenFactory>();
+        services.AddScoped<ClientLogout>();
+        services.AddHttpClient(BackchannelLogoutSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHostedService<BackchannelLogoutSender>();
         return services;
     }
 

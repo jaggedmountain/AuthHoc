@@ -2,7 +2,8 @@
 
 AuthHoc is one ASP.NET Core process: Kestrel, an embedded database provider, no Node at runtime. Run it
 with `dotnet`, in the container built from [`Dockerfile`](Dockerfile), or behind nginx/Traefik. This
-document is the complete reference; the root [`README.md`](../README.md) has the short version.
+document is the complete reference; the root [`README.md`](../README.md) has the short version, and
+[`INFRA-AS-CODE.md`](INFRA-AS-CODE.md) is the path through it for declaring a deployment in a repository.
 
 Contents
 
@@ -18,6 +19,7 @@ Contents
 9. [Passkeys](#9-passkeys)
 10. [Registration and invitations](#10-registration-and-invitations)
 11. [Device flow](#11-device-flow)
+11a. [Client logout: front-channel and back-channel](#11a-client-logout-front-channel-and-back-channel)
 12. [Claims API](#12-claims-api)
 13. [Admin API](#13-admin-api)
 14. [Files in this directory](#14-files-in-this-directory)
@@ -186,6 +188,8 @@ example; the shape is `SeedModel` in `src/AuthHoc/Data/Seeding/SeedModel.cs`:
       "Secrets": [],                     // see "Client secrets" below; empty list = public client
       "RedirectUris": [ "http://localhost:3000/cb" ],
       "PostLogoutRedirectUris": [ "http://localhost:3000/" ],
+      "FrontchannelLogoutUri": null,     // optional; iframe at sign-out — see §11a
+      "BackchannelLogoutUri": null,      // optional; logout_token POST when a session ends — see §11a
       "AllowedGrants": "authorization_code refresh_token",   // + client_credentials,
                                              // urn:ietf:params:oauth:grant-type:device_code
       "AllowedScopes": "openid profile email offline_access api.read",
@@ -768,7 +772,9 @@ Users with the `admin` role get an **Admin** link in the header, leading to `/Ad
 | Users | Every account, searchable by name and filterable by status, with how each signs in; a form to create one |
 | User | One account (`/Admin/User/{id}`): status and roles, password reset, TOTP removal, passkeys, client-certificate binding, setup link, delete |
 | Clients | Every client: grants, scopes, ID-token scopes, live secrets, redirect URIs; badges for public, seed-managed, skips consent |
+| Client | Create one (`/Admin/Client`) or edit one (`/Admin/Client/{id}`): every setting, its secrets (generated, shown once), delete |
 | Resources | Each resource (token audience) and the claims each of its scopes releases |
+| Resource | Create one (`/Admin/Resource`) or edit one (`/Admin/Resource/{id}`): its name and scopes, delete |
 | Grants | Live grants — codes, refresh tokens, consents, device requests not yet spent, revoked or expired; newest 200 |
 | Sessions | Who is signed in: methods used, when they signed in, last seen, IP and browser; your own marked "you" |
 | Invitations | Every invitation and its state, and a form to generate one — the link and code are shown once |
@@ -779,6 +785,10 @@ issues, replaces or withdraws its link, and removes passkeys — a lost device. 
 `PendingReview` filter on Users: set one Active to approve it, Disabled to reject it. Changes go through the same
 rules as `/api/admin/users`. An admin cannot disable, demote or delete their own account from these pages.
 
+**Clients and resources.** The editors apply the same rules as `/api/admin/clients` and `/api/admin/resources`
+— the same validation, the same full replace on save. One declared in the seed opens read-only, saying so: the
+next start would undo an edit (§4).
+
 Two actions on the other pages:
 
 - **Revoke** a grant. A refresh token takes its whole rotation chain with it — and so every access token issued
@@ -786,8 +796,12 @@ Two actions on the other pages:
 - **End** a session. Its cookie is refused from the next request, and the grants issued during it are revoked
   too, so the user can't carry on through an app on a refresh token. Ending your own session signs you out.
 
-These and the changes to users are logged with the acting admin's id. Managing clients and resources stays
-with the Admin API (§13). Anyone else signed in gets an access-denied page; anyone not signed in is sent to sign in.
+These and every change to users, clients and resources are logged with the acting admin's id. Anyone else
+signed in gets an access-denied page; anyone not signed in is sent to sign in.
+
+**Users see their own grants too**, at `/Account/Apps`: each application holding remembered consent or a live
+refresh token, what it was allowed, and a **Revoke** button. Revoking ends all of them for that application —
+its refresh chains, so the access tokens issued from them are refused, and its consent, so it asks again.
 
 **Sessions are recorded.** A session is still just the signed cookie, but each sign-in now also writes a row
 — whichever way the user signed in — that sign-out marks ended. Last-seen is updated at most every five
@@ -858,6 +872,51 @@ refresh token when `offline_access` was and the client allows `refresh_token`.
   unknown, already answered, or expired is refused without saying which.
 - Approval is bound to the account that approved it and re-checked when tokens are minted: suspend the
   user between approval and the device's next poll and the poll fails rather than issuing.
+
+---
+
+## 11a. Client logout: front-channel and back-channel
+
+RP-initiated logout (`{Oidc:Path}/endsession`) ends the AuthHoc session; these two tell the *other* applications
+the user signed in to that it ended, so they can end theirs. Each client opts in by registering a URI — in the
+seed, the Admin API or the admin pages:
+
+```json
+{ "Id": "orders-web",
+  "FrontchannelLogoutUri": "https://orders.example.com/signout-oidc",
+  "BackchannelLogoutUri": "https://orders.example.com/bc-logout" }
+```
+
+Discovery advertises `frontchannel_logout_supported`, `backchannel_logout_supported` and both
+`…_session_supported` flags. ID tokens carry `sid`, which is how a client ties the notice to its own session.
+
+**Who is told.** The clients that took part in the session: every client issued anything during it (each grant
+records its session), that is enabled and registered the URI. A client the user never used in that session is
+not told.
+
+**Front-channel** (OIDC Front-Channel Logout 1.0) happens in the browser, so only on browser sign-outs — the
+`/Logout` page and `endsession`. On the way out the browser passes through a short page that loads each client's
+URI in a hidden iframe with `iss` and `sid` added to the query, then continues — to the post-logout redirect,
+or the start page — once they have loaded, or after three seconds regardless. Without script, a meta refresh
+does the same. The client's page must allow being framed by AuthHoc and clear its session cookie; third-party
+cookie blocking in some browsers can stop that, which is what back-channel is for.
+
+**Back-channel** (OIDC Back-Channel Logout 1.0) happens server to server, so it covers every way a session ends:
+sign-out, `endsession`, an administrator ending it on the Sessions page, and the account being disabled
+(noticed on its next request). Deleting an account deletes its grants, so nobody is left to tell. AuthHoc POSTs `logout_token=<jwt>` as a form to the URI:
+
+| Logout token | |
+|---|---|
+| header `typ` | `logout+jwt` |
+| `iss` | the issuer the session was signed in under |
+| `aud` | the client id |
+| `sub`, `sid` | the user and the session — both always present |
+| `events` | `{"http://schemas.openid.net/event/backchannel-logout": {}}` |
+| `iat`, `exp`, `jti` | two-minute lifetime; never a `nonce` |
+
+It is signed with the same key as ID tokens, so a client validates it against the JWKS it already uses. Delivery
+is in the background and never delays a sign-out: a 2xx answer is success, anything else is tried once more two
+seconds later, then logged. Notices are held in memory, not in the database — a restart drops any still queued.
 
 ---
 
@@ -1004,6 +1063,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/se
 
 | File | Purpose |
 |---|---|
+| `INFRA-AS-CODE.md` | Declaring a deployment in a repository: settings, seed, secrets, bootstrap admin, CI check |
 | `Dockerfile` | Three-stage image build; context is the repository root |
 | `docker-compose.yml` | Single container, in-memory DB, sample seed, port 8080 |
 | `docker-compose.postgres.yml` | Same plus `postgres:17` with healthcheck and persistent volume |

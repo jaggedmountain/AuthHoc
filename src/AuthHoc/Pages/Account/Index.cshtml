@@ -3,7 +3,9 @@
 @{
     ViewData["Title"] = "Account";
 }
-<div class="flex items-center gap-4">
+<partial name="_AccountHeader" model="(string?)null" />
+
+<div class="mt-8 flex items-center gap-4">
     <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-700 font-display text-xl font-semibold text-white dark:bg-sun-500 dark:text-brand-950" aria-hidden="true">
         @(Model.Username.Length > 0 ? Model.Username[..1].ToUpperInvariant() : "?")
     </span>
@@ -71,6 +73,13 @@
             <span class="block text-xs text-neutral-500 dark:text-neutral-400">Sign in with your fingerprint, face or device PIN</span>
         </span>
         <span class="@(Model.PasskeyCount > 0 ? "badge-accent" : "badge-neutral")">@(Model.PasskeyCount > 0 ? $"{Model.PasskeyCount}" : "None")</span>
+    </a>
+    <a href="~/Account/Apps" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+        <span>
+            <span class="font-medium">Connected apps</span>
+            <span class="block text-xs text-neutral-500 dark:text-neutral-400">Applications with access to your account</span>
+        </span>
+        <span class="@(Model.AppCount > 0 ? "badge-accent" : "badge-neutral")">@(Model.AppCount > 0 ? $"{Model.AppCount}" : "None")</span>
     </a>
     <a href="~/Account/Claims" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
         <span>

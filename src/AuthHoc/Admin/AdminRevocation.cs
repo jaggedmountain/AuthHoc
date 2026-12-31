@@ -1,3 +1,4 @@
+using AuthHoc.Authentication;
 using AuthHoc.Data;
 using AuthHoc.Domain;
 using AuthHoc.Oidc.Grants;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AuthHoc.Admin;
 
 /// <summary>Revoking grants and ending sessions on an administrator's say-so.</summary>
-public sealed class AdminRevocation(AuthHocDbContext db, GrantStore grants, TimeProvider time)
+public sealed class AdminRevocation(AuthHocDbContext db, GrantStore grants, SessionRecorder sessions, TimeProvider time)
 {
     /// <summary>
     /// Revokes a grant. A refresh token takes its whole rotation chain with it — and so every access token issued
@@ -28,7 +29,8 @@ public sealed class AdminRevocation(AuthHocDbContext db, GrantStore grants, Time
     /// <summary>
     /// Ends a session: its cookie is refused from the next request, and the grants issued during it are revoked —
     /// otherwise a refresh token from the session would keep the user signed in to the app after the session
-    /// itself was ended. Null when there is no such session; otherwise how many grant chains were revoked.
+    /// itself was ended. Clients that took part in it are told over the back channel. Null when there is no such
+    /// session; otherwise how many grant chains were revoked.
     /// </summary>
     public async Task<int?> EndSessionAsync(string sessionId, CancellationToken ct)
     {
@@ -37,8 +39,11 @@ public sealed class AdminRevocation(AuthHocDbContext db, GrantStore grants, Time
             return null;
 
         var now = time.GetUtcNow();
+        var wasLive = session.EndedAt is null;
         session.EndedAt ??= now;
         await db.SaveChangesAsync(ct);
+        if (wasLive)
+            await sessions.NotifyEndedAsync(session, ct);
 
         var chains = await db.Grants.AsNoTracking()
             .Where(g => g.SessionId == sessionId && g.RevokedAt == null)

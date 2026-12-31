@@ -1,7 +1,7 @@
 @{
     var current = ViewContext.RouteData.Values["page"] as string;
-    // One account's page sits under the Users tab.
-    if (current == "/Admin/User") { current = "/Admin/Users"; }
+    // One user's, client's or resource's page sits under its list's tab.
+    if (current is "/Admin/User" or "/Admin/Client" or "/Admin/Resource") { current += "s"; }
     (string Page, string Label)[] links =
     [
         ("/Admin/Index", "Overview"), ("/Admin/Users", "Users"), ("/Admin/Clients", "Clients"), ("/Admin/Resources", "Resources"),

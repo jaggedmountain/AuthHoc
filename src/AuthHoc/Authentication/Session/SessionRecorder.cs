@@ -1,6 +1,9 @@
 using System.Security.Claims;
 using AuthHoc.Data;
 using AuthHoc.Domain;
+using AuthHoc.Oidc;
+using AuthHoc.Oidc.Extensions;
+using AuthHoc.Oidc.Session;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,9 +11,14 @@ namespace AuthHoc.Authentication;
 
 /// <summary>
 /// Keeps <see cref="Session"/> rows in step with session cookies, driven by the cookie scheme's events so every way
-/// of signing in is covered — password, TOTP, passkey and certificate all end in one cookie sign-in.
+/// of signing in is covered — password, TOTP, passkey and certificate all end in one cookie sign-in. Ending a session
+/// also queues back-channel logout for the clients that took part in it (<see cref="ClientLogout"/>).
 /// </summary>
-public sealed class SessionRecorder(AuthHocDbContext db, TimeProvider time)
+public sealed class SessionRecorder(
+    AuthHocDbContext db,
+    TimeProvider time,
+    ClientLogout? logout = null,
+    OidcOptions? oidc = null)
 {
     /// <summary>
     /// How stale <see cref="Session.LastSeenAt"/> may get. Writing on every request would turn each page view into a
@@ -33,6 +41,7 @@ public sealed class SessionRecorder(AuthHocDbContext db, TimeProvider time)
             Amr = string.Join(' ', principal.FindAll(Constants.ClaimTypes.Amr).Select(c => c.Value)),
             CreatedAt = now,
             LastSeenAt = now,
+            Issuer = oidc is null ? null : RequestIssuer.From(http.Request, oidc),
             UserAgent = Truncate(http.Request.Headers.UserAgent.ToString(), Data.Configurations.SessionRecorderLimits.UserAgent),
             RemoteIp = http.Connection.RemoteIpAddress?.ToString(),
         });
@@ -51,6 +60,17 @@ public sealed class SessionRecorder(AuthHocDbContext db, TimeProvider time)
 
         session.EndedAt = time.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        await NotifyEndedAsync(session, ct);
+    }
+
+    /// <summary>
+    /// Back-channel logout for a session that has just been ended, by whichever path. A session recorded before its
+    /// issuer was has nobody to sign the notice as, so it goes unannounced.
+    /// </summary>
+    public async Task NotifyEndedAsync(Session session, CancellationToken ct)
+    {
+        if (logout is not null && session.Issuer is { } issuer)
+            await logout.NotifyBackchannelAsync(session.Id, session.UserId, issuer, ct);
     }
 
     /// <summary>

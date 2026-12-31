@@ -129,4 +129,14 @@ public class SetupLinkEndpointsTests : IDisposable
         (await Admin().DeleteAsync("/api/admin/users/u1/passkeys/pk1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await _factory.QueryAsync(db => db.PasskeyCredentials.Select(c => c.Id).ToListAsync())).Should().Equal("pk2");
     }
+
+    [Fact]
+    public async Task A_link_can_be_issued_with_no_body_at_all()
+    {
+        await SeedUserAsync("u1", "hana");
+
+        var response = await Admin().PostAsync("/api/admin/users/u1/setup-link", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
 }

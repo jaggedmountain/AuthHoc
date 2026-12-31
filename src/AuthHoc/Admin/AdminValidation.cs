@@ -54,6 +54,18 @@ internal sealed partial class AdminValidation
         }
     }
 
+    /// <summary>Null or empty is fine (the setting is off); anything else must be an absolute http(s) URI.</summary>
+    public void RequireOptionalHttpUri(string field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+        if (!IsAbsoluteUri(value) || !Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            Add(field, $"'{value}' is not an absolute http or https URI.");
+        else if (!string.IsNullOrEmpty(uri.Fragment))
+            Add(field, $"'{value}' must not have a fragment.");
+    }
+
     /// <summary>Absolute with an explicit scheme — on Unix, <c>Uri</c> would otherwise accept "/path" as an implicit file URI.</summary>
     private static bool IsAbsoluteUri(string? value) =>
         value is not null

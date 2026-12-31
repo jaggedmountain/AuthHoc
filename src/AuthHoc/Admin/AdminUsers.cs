@@ -10,19 +10,6 @@ using Microsoft.EntityFrameworkCore;
 namespace AuthHoc.Admin;
 
 /// <summary>
-/// The outcome of an admin action on a user: the value, or field errors (keyed by request member, camelCase), or a
-/// conflict with the current state. The Admin API turns these into 400 and 409; the admin pages into form errors.
-/// </summary>
-public sealed record AdminResult<T>(T? Value, IReadOnlyDictionary<string, string[]>? Errors = null, string? Conflict = null)
-{
-    public bool Succeeded => Errors is null && Conflict is null;
-
-    public static AdminResult<T> Ok(T value) => new(value);
-    public static AdminResult<T> Refused(string conflict) => new(default, null, conflict);
-    internal static AdminResult<T> Invalid(AdminValidation v) => new(default, v.Errors);
-}
-
-/// <summary>
 /// Everything an administrator does to user accounts, shared by <c>/api/admin/users</c> and the admin pages so
 /// both enforce the same rules. Every method saves.
 /// </summary>

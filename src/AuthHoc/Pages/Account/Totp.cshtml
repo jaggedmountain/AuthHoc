@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "Two-factor authentication";
 }
-<a href="~/Account" class="link text-sm">&larr; Account</a>
+<partial name="_AccountHeader" model="@("Two-factor authentication")" />
 <h1 class="mt-3 text-xl font-semibold">Two-factor authentication</h1>
 
 @if (Model.Enabled)

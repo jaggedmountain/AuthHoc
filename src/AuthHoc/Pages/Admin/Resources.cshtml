@@ -5,6 +5,11 @@
 }
 <h1 class="text-xl font-semibold">Resources</h1>
 <div class="mt-4"><partial name="_AdminNav" /></div>
+@if (Model.Message is not null)
+{
+    <p class="alert-info mt-4" role="status">@Model.Message</p>
+}
+<p class="mt-6"><a asp-page="/Admin/Resource" class="btn-primary">New resource</a></p>
 
 @if (Model.Resources.Count == 0)
 {
@@ -27,7 +32,7 @@ else
                         <td class="py-2 pr-4">
                             @if (first)
                             {
-                                <p class="font-mono font-medium">@r.Id</p>
+                                <a asp-page="/Admin/Resource" asp-route-id="@r.Id" class="link font-mono">@r.Id</a>
                                 <p class="text-xs text-neutral-500 dark:text-neutral-400">@r.Name</p>
                                 @if (r.SeedManaged) { <p class="mt-1"><span class="badge-accent" title="Declared in the seed configuration; change it there">seed</span></p> }
                             }

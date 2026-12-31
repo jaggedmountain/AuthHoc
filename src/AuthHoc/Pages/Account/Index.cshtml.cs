@@ -8,7 +8,7 @@ namespace AuthHoc.Pages.Account;
 
 /// <summary>Profile summary read from the session cookie, plus TOTP status from the store.</summary>
 [Authorize]
-public class AccountModel(AuthHocDbContext db) : PageModel
+public class AccountModel(AuthHocDbContext db, TimeProvider time) : PageModel
 {
     public string Username { get; private set; } = string.Empty;
     public IReadOnlyList<string> Roles { get; private set; } = [];
@@ -16,6 +16,9 @@ public class AccountModel(AuthHocDbContext db) : PageModel
     public DateTimeOffset? AuthTime { get; private set; }
     public bool TotpEnabled { get; private set; }
     public int PasskeyCount { get; private set; }
+
+    /// <summary>Applications holding remembered consent or a live refresh token; see <see cref="AccountAppsModel"/>.</summary>
+    public int AppCount { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -33,6 +36,14 @@ public class AccountModel(AuthHocDbContext db) : PageModel
                 .SingleOrDefaultAsync(ct);
 
             PasskeyCount = await db.PasskeyCredentials.AsNoTracking().CountAsync(c => c.UserId == userId, ct);
+
+            var now = time.GetUtcNow();
+            AppCount = await db.Grants.AsNoTracking()
+                .Where(g => g.UserId == userId && (g.Kind == Domain.GrantKind.Consent || g.Kind == Domain.GrantKind.Refresh)
+                            && g.RevokedAt == null && g.ConsumedAt == null && g.ExpiresAt > now)
+                .Select(g => g.ClientId)
+                .Distinct()
+                .CountAsync(ct);
         }
     }
 

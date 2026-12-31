@@ -14,6 +14,7 @@ public sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.Property(x => x.Amr).HasMaxLength(256);
         b.Property(x => x.UserAgent).HasMaxLength(SessionRecorderLimits.UserAgent);
         b.Property(x => x.RemoteIp).HasMaxLength(64);
+        b.Property(x => x.Issuer).HasMaxLength(512);
         b.HasIndex(x => x.UserId);
         // Admin listing and pruning both go by activity.
         b.HasIndex(x => new { x.EndedAt, x.LastSeenAt });

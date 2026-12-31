@@ -1,5 +1,8 @@
+using AuthHoc.Oidc;
+using AuthHoc.Oidc.Session;
 using AuthHoc.Pages;
 using AuthHoc.Pages.Logout;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,13 +12,17 @@ namespace AuthHoc.Tests.Pages;
 
 public class LogoutAndIndexModelTests
 {
+    private static LogoutModel Logout() => new(
+        new ClientLogout(DbContextFactory.Create(), new BackchannelLogoutQueue(NullLogger<BackchannelLogoutQueue>.Instance)),
+        new OidcOptions());
+
     [Fact]
     public async Task Logout_post_signs_out_the_cookie_scheme_and_lands_on_the_start_page()
     {
-        var model = new LogoutModel();
+        var model = Logout();
         var auth = PageTest.Host(model, PageTest.SignedIn());
 
-        var result = await model.OnPostAsync();
+        var result = await model.OnPostAsync(default);
 
         await auth.Received(1).SignOutAsync(model.HttpContext, AuthHocSchemes.Cookie, Arg.Any<AuthenticationProperties?>());
         result.Should().BeOfType<RedirectToPageResult>().Which.PageName.Should().Be("/Index");
@@ -24,11 +31,11 @@ public class LogoutAndIndexModelTests
     [Fact]
     public void Logout_get_reports_session_state()
     {
-        var signedIn = new LogoutModel();
+        var signedIn = Logout();
         PageTest.Host(signedIn, PageTest.SignedIn());
         signedIn.SignedIn.Should().BeTrue();
 
-        var anonymous = new LogoutModel();
+        var anonymous = Logout();
         PageTest.Host(anonymous);
         anonymous.SignedIn.Should().BeFalse();
     }

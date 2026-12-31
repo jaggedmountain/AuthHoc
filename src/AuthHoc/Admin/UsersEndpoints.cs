@@ -128,8 +128,5 @@ public static class UsersEndpoints
         return TypedResults.NoContent();
     }
 
-    private static IResult Respond<T>(AdminResult<T> result, Func<T, IResult> ok) =>
-        result.Errors is { } errors ? TypedResults.ValidationProblem(errors)
-        : result.Conflict is { } conflict ? TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "Conflict", detail: conflict)
-        : ok(result.Value!);
+    private static IResult Respond<T>(AdminResult<T> result, Func<T, IResult> ok) => result.Respond(ok);
 }

@@ -2,9 +2,9 @@
 @model AccountPasskeysModel
 @{
     ViewData["Title"] = "Passkeys";
-    ViewData["Width"] = "max-w-lg";
 }
-<h1 class="text-xl font-semibold">Passkeys</h1>
+<partial name="_AccountHeader" model="@("Passkeys")" />
+<h1 class="mt-3 text-xl font-semibold">Passkeys</h1>
 <p class="mt-2 text-neutral-600 dark:text-neutral-400">
     Sign in with your fingerprint, face or device PIN instead of a password. The key itself never leaves your device.
 </p>
@@ -72,9 +72,6 @@ else
         <button type="button" id="passkey-add" class="btn-primary mt-4 w-full">Add a passkey</button>
     </form>
 
-    <p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
-        <a href="~/Account" class="link">Back to your account</a>
-    </p>
 
     <script src="~/js/passkey.js" asp-append-version="true"></script>
     <script>

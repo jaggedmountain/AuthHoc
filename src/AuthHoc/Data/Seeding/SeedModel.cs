@@ -40,6 +40,10 @@ public sealed class SeedClient
     public List<SeedSecret> Secrets { get; set; } = [];
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
+    /// <summary>See <see cref="Client.FrontchannelLogoutUri"/>.</summary>
+    public string? FrontchannelLogoutUri { get; set; }
+    /// <summary>See <see cref="Client.BackchannelLogoutUri"/>.</summary>
+    public string? BackchannelLogoutUri { get; set; }
     public string AllowedGrants { get; set; } = Constants.GrantTypes.AuthorizationCode;
     public string AllowedScopes { get; set; } = Constants.Scopes.OpenId;
     public bool RequirePkce { get; set; } = true;

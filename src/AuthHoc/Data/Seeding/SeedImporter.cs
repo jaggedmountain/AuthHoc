@@ -176,6 +176,8 @@ public sealed class SeedImporter(
         client.SeedManaged = true;
         client.RedirectUris = [.. seed.RedirectUris];
         client.PostLogoutRedirectUris = [.. seed.PostLogoutRedirectUris];
+        client.FrontchannelLogoutUri = string.IsNullOrWhiteSpace(seed.FrontchannelLogoutUri) ? null : seed.FrontchannelLogoutUri.Trim();
+        client.BackchannelLogoutUri = string.IsNullOrWhiteSpace(seed.BackchannelLogoutUri) ? null : seed.BackchannelLogoutUri.Trim();
         client.AllowedGrants = seed.AllowedGrants ?? string.Empty;
         client.AllowedScopes = seed.AllowedScopes ?? string.Empty;
         client.RequirePkce = seed.RequirePkce;
