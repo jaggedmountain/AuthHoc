@@ -1,0 +1,38 @@
+# Three replicas on PostgreSQL with a seed applied by the init job, behind a TLS ingress with fixed hosts.
+replicaCount: 3
+database:
+  connectionString: postgres://authhoc:pw@postgres:5432/authhoc
+dataAtRest:
+  encryptionKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+config:
+  Proxy__UseForwardedHeaders: "true"
+  Oidc__Issuer: https://auth.example.com
+  AllowedHosts: auth.example.com
+probes:
+  host: auth.example.com
+initJob:
+  enabled: true
+seed:
+  enabled: true
+  clientSecrets:
+    existingSecret: authhoc-client-secrets
+  content:
+    Clients:
+      - Id: orders-web
+        Name: Orders
+        Secrets:
+          - FromFile: /run/secrets/orders-web
+        RedirectUris: [https://orders.example.com/signin-oidc]
+        AllowedGrants: authorization_code refresh_token
+        AllowedScopes: openid profile
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: auth.example.com
+      paths: [{ path: /, pathType: Prefix }]
+  tls:
+    - secretName: auth-example-com-tls
+      hosts: [auth.example.com]
+podDisruptionBudget:
+  enabled: true

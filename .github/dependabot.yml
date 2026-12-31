@@ -1,0 +1,28 @@
+# Weekly update PRs. Minor and patch bumps are grouped per ecosystem so they arrive as one PR each; majors come
+# one at a time. NuGet versions live centrally in Directory.Packages.props.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      nuget-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /src/AuthHoc
+    schedule: { interval: weekly }
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]

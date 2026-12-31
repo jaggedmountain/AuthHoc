@@ -194,7 +194,8 @@ secrets:
 ```
 
 **Several replicas.** Migrate and seed exactly once per deploy, as a job, and start the serving replicas
-without a seed — they leave ownership exactly as the job set it:
+without a seed — they leave ownership exactly as the job set it. The Helm chart does exactly this with
+`initJob.enabled=true` ([README §1](README.md#kubernetes-helm)); spelled out, it is:
 
 ```yaml
 # Kubernetes, abbreviated

@@ -1,0 +1,107 @@
+{{- $withSeed := not .Values.initJob.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "authhoc.fullname" . }}
+  labels:
+    {{- include "authhoc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "authhoc.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # Roll the pods when settings, seed or secrets change; environment variables are read only at start.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "authhoc.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # The app never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: authhoc
+          image: {{ include "authhoc.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "authhoc.fullname" . }}-settings
+          env:
+            {{- include "authhoc.env" (dict "ctx" . "withSeed" $withSeed) | trim | nindent 12 }}
+          {{- $probe := dict "path" (include "authhoc.probePath" .) "port" "http" }}
+          {{- with .Values.probes.host }}
+          {{- $_ := set $probe "httpHeaders" (list (dict "name" "Host" "value" .)) }}
+          {{- end }}
+          # Startup covers migrations and the seed on a first start; after that, readiness and liveness take over.
+          startupProbe:
+            httpGet: {{- toYaml $probe | nindent 14 }}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {{- toYaml $probe | nindent 14 }}
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {{- toYaml $probe | nindent 14 }}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # The root filesystem is read-only; .NET and ASP.NET still want a scratch directory.
+            - name: tmp
+              mountPath: /tmp
+            {{- with include "authhoc.seedVolumeMounts" (dict "ctx" . "withSeed" $withSeed) | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- with include "authhoc.seedVolumes" (dict "ctx" . "withSeed" $withSeed) | trim }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

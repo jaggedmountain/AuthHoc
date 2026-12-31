@@ -1,0 +1,26 @@
+AuthHoc {{ .Values.image.tag | default .Chart.AppVersion }} is deployed as {{ include "authhoc.fullname" . }}.
+
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+
+  {{ if $.Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .host }}{{ $.Values.config.PathBase | default "" }}/
+{{- end }}
+{{- else }}
+
+Reach it from this machine:
+
+  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "authhoc.fullname" . }} 8080:{{ .Values.service.port }}
+  open http://localhost:8080/
+{{- end }}
+
+{{- if include "authhoc.inMemory" . }}
+
+The database is in memory: every restart starts empty, with fresh signing keys. Set database.connectionString
+(and dataAtRest.encryptionKey) to keep anything.
+{{- end }}
+
+{{- if not .Values.seed.enabled }}
+
+No seed is configured, so there are no users yet. To create the first administrator, see
+deploy/INFRA-AS-CODE.md §6 in the AuthHoc repository.
+{{- end }}

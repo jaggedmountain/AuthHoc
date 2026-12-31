@@ -57,7 +57,9 @@ no curl/wget). Startup to first 200 is about two seconds.
 
 Build details: stage 1 (`node:24-alpine`) compiles Tailwind from `Styles/app.css` + `Pages/**`; stage 2
 (`dotnet/sdk:10.0`) publishes with `-p:SkipTailwind=true` and the CSS copied in; stage 3
-(`dotnet/aspnet:10.0`) holds only the published output. `.dockerignore` at the repo root keeps `.git`,
+(`dotnet/aspnet:10.0`) holds only the published output. Stages 1 and 2 run on the build machine's own
+architecture and publish for the target's, so `docker buildx build --platform linux/amd64,linux/arm64`
+compiles natively for both; `--build-arg VERSION=1.2.3` stamps the assembly. `.dockerignore` at the repo root keeps `.git`,
 `bin/obj`, `node_modules`, tests and docs out of the context.
 
 ### Docker Compose
@@ -71,6 +73,37 @@ Data-protection keys live in the database (section 6), so neither file mounts a 
 (no `-f docker-compose.yml` needed); AuthHoc waits for `pg_isready` before starting and creates the
 schema on first run. Both set `ASPNETCORE_ENVIRONMENT=Development` so the sample seed loads and plain
 HTTP works — remove that for anything real.
+
+### Kubernetes (Helm)
+
+The chart is in [`helm/authhoc-chart`](helm/authhoc-chart); each release also publishes it to Docker Hub
+next to the image, pinned to that image's version.
+
+```bash
+helm install authhoc oci://registry-1.docker.io/<namespace>/authhoc-chart --version 1.2.3 \
+  --set database.connectionString='postgres://authhoc:pw@db:5432/authhoc' \
+  --set dataAtRest.encryptionKey="$(openssl rand -base64 32)" \
+  --set ingress.enabled=true --set ingress.hosts[0].host=auth.example.com
+```
+
+[`values.yaml`](helm/authhoc-chart/values.yaml) documents every value. In brief:
+
+- **Settings** go in `config`, as configuration keys with `__` (`Oidc__Issuer: https://auth.example.com`).
+  `Proxy__UseForwardedHeaders` is on, for the ingress.
+- **Secrets**: `database.connectionString` and `dataAtRest.encryptionKey` land in a Secret the chart writes,
+  or point `existingSecret` at a Secret managed elsewhere (keys `connection` and `data-key`).
+- **Seed**: `seed.content` (YAML, rendered to JSON) or `seed.existingConfigMap`; client secrets it reads with
+  `FromFile` come from `seed.clientSecrets.existingSecret`, mounted at `/run/secrets`.
+- **Several replicas** need a real database, and with a seed, `initJob.enabled=true`: a pre-install /
+  pre-upgrade hook Job runs `Database:InitOnly` once, before any pod rolls, and the pods start without the seed
+  ([INFRA-AS-CODE §7](INFRA-AS-CODE.md#7-deploying-it)).
+- **Probes** read the discovery document. Once `AllowedHosts` lists domains, set `probes.host` to one of
+  them, or host filtering turns away the kubelet, which addresses the pod by IP.
+- Pods run as uid 1654 with a read-only root filesystem, no capabilities and no service-account token.
+
+Configurations that can't work fail at `helm install` with the reason, rather than in a crash loop: several
+replicas on the in-memory database, a real database without the data-at-rest key, a seed raced by several
+replicas, `AllowedHosts` without `probes.host`.
 
 ---
 
@@ -1067,5 +1100,6 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $BASE/api/admin/clients/spa/se
 | `Dockerfile` | Three-stage image build; context is the repository root |
 | `docker-compose.yml` | Single container, in-memory DB, sample seed, port 8080 |
 | `docker-compose.postgres.yml` | Same plus `postgres:17` with healthcheck and persistent volume |
+| `helm/authhoc-chart/` | Helm chart: Deployment, Service, Ingress, optional init Job and PodDisruptionBudget |
 | `nginx-cert-headers.conf` | nginx TLS termination with optional client certificates and forwarded headers |
 | `traefik-example.yml` | Traefik dynamic config: TLS options + `passTLSClientCert` middleware |

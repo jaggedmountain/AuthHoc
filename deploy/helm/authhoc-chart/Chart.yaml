@@ -1,0 +1,10 @@
+apiVersion: v2
+name: authhoc-chart
+description: AuthHoc, a self-hosted OAuth 2 / OpenID Connect server for ad-hoc deployments
+type: application
+# Both are set from the release tag when the chart is published. In the repository they describe a chart that
+# runs a locally built image: docker build -f deploy/Dockerfile -t authhoc .
+version: 0.0.0-dev
+appVersion: latest
+kubeVersion: ">=1.25.0-0"
+keywords: [oidc, oauth2, openid-connect, identity, passkeys]

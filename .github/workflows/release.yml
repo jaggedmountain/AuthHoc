@@ -1,0 +1,122 @@
+# Pushing a tag vX.Y.Z (or vX.Y.Z-rc.1) runs CI, then publishes:
+#   docker.io/<namespace>/authhoc:X.Y.Z         image, linux/amd64 + linux/arm64, with SBOM and provenance
+#   oci://registry-1.docker.io/<namespace>/authhoc-chart --version X.Y.Z   Helm chart pinned to that image
+#   a GitHub release with generated notes
+#
+# Repository settings it needs (Settings > Secrets and variables > Actions):
+#   variable DOCKERHUB_NAMESPACE   Docker Hub user or organisation, e.g. "acme"
+#   variable DOCKERHUB_USERNAME    account that pushes (often the same as the namespace)
+#   secret   DOCKERHUB_TOKEN       a Docker Hub access token with Read & Write scope
+#
+# Release tags also move X.Y, X and latest; a pre-release (anything with a "-") moves none of them.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runtime stage has one RUN step, which executes on the target architecture.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: docker.io/${{ vars.DOCKERHUB_NAMESPACE }}/authhoc
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref_name, 'v0.') }}
+          labels: |
+            org.opencontainers.image.title=AuthHoc
+            org.opencontainers.image.description=Self-hosted OAuth 2 / OpenID Connect server for ad-hoc deployments
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  chart:
+    needs: image
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.image.outputs.version }}
+      NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+
+      # The chart in the repository points at a locally built `authhoc` image; the published one points at the
+      # image this run pushed, by its exact version.
+      - name: Package
+        run: |
+          sed -i "s|^  repository: .*|  repository: docker.io/${NAMESPACE}/authhoc|" deploy/helm/authhoc-chart/values.yaml
+          helm package deploy/helm/authhoc-chart --version "$VERSION" --app-version "$VERSION" --destination dist
+
+      # Not <namespace>/authhoc: Docker Hub repositories cannot nest, and the chart's X.Y.Z tag would overwrite
+      # the image's. Hence the chart's own name, authhoc-chart.
+      - name: Push
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | helm registry login registry-1.docker.io \
+            --username "$DOCKERHUB_USERNAME" --password-stdin
+          helm push "dist/authhoc-chart-${VERSION}.tgz" "oci://registry-1.docker.io/${NAMESPACE}"
+
+  github-release:
+    needs: [image, chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.image.outputs.version }}
+      NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release
+        run: |
+          prerelease=""
+          [[ "$VERSION" == *-* ]] && prerelease="--prerelease"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $prerelease --notes "$(cat <<EOF
+          \`\`\`
+          docker pull docker.io/${NAMESPACE}/authhoc:${VERSION}
+          helm install authhoc oci://registry-1.docker.io/${NAMESPACE}/authhoc-chart --version ${VERSION}
+          \`\`\`
+          EOF
+          )"

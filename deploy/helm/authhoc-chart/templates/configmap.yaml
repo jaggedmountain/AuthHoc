@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "authhoc.fullname" . }}-settings
+  labels:
+    {{- include "authhoc.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ toString $value | quote }}
+  {{- end }}
+{{- if and .Values.seed.enabled (not .Values.seed.existingConfigMap) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "authhoc.seedConfigMap" . }}
+  labels:
+    {{- include "authhoc.labels" . | nindent 4 }}
+data:
+  seed.json: |
+    {{- toPrettyJson .Values.seed.content | nindent 4 }}
+{{- end }}

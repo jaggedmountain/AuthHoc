@@ -1,0 +1,134 @@
+# AuthHoc Helm chart. Every setting the app reads is a configuration key; deploy/README.md §2 is the reference.
+#
+# The shortest real deployment: an external PostgreSQL, the data-at-rest key, and an ingress.
+#
+#   helm install authhoc oci://registry-1.docker.io/<namespace>/authhoc-chart --version X.Y.Z \
+#     --set database.connectionString='postgres://authhoc:pw@db:5432/authhoc' \
+#     --set dataAtRest.encryptionKey="$(openssl rand -base64 32)" \
+#     --set ingress.enabled=true --set ingress.hosts[0].host=auth.example.com
+#
+# With neither set, the app runs on its in-memory database: fine to try it, gone on every restart.
+
+image:
+  # The release workflow points this at the published image. Here it names a locally built one.
+  repository: authhoc
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# More than one needs a real database. With a seed, it also needs initJob.enabled, so one job applies the seed
+# instead of every replica racing to.
+replicaCount: 1
+
+# Plain configuration keys, `__` for each level, delivered as environment variables from a ConfigMap. Never put
+# secrets here; they belong in database, dataAtRest, existingSecret or extraEnv with a secretKeyRef.
+config:
+  # Behind an ingress controller. Forwarded headers are believed from RFC 1918 networks and loopback, which covers
+  # pod networks; narrow it with Proxy__KnownNetworks__0 / Proxy__KnownProxies__0.
+  Proxy__UseForwardedHeaders: "true"
+  # Oidc__Issuer: https://auth.example.com     # unset: the issuer follows each request's host
+  # AllowedHosts: auth.example.com             # set it, and set probes.host too
+  # PathBase: /auth                            # serving under a sub-path
+  # Logging__LogLevel__Default: Information
+
+database:
+  # postgres://user:pw@host:5432/db  ·  sqlserver://user:pw@host:1433/db  ·  empty: in-memory (one pod only).
+  # Stored in the chart's Secret. To keep it out of Helm, use existingSecret.
+  connectionString: ""
+
+dataAtRest:
+  # Wraps TOTP secrets, signing keys and the Data Protection ring. Required with a real database:
+  #   openssl rand -base64 32
+  # Losing it means every user re-enrolls TOTP. Keep it somewhere other than this cluster too.
+  encryptionKey: ""
+
+# A Secret you manage instead of the two values above. Keys are named by secretKeys.
+existingSecret: ""
+secretKeys:
+  connectionString: connection
+  encryptionKey: data-key
+
+# Clients, resources and users declared as data (deploy/README.md §4, deploy/INFRA-AS-CODE.md §4).
+seed:
+  enabled: false
+  # The seed document, written as YAML here and rendered as JSON. Give client secrets as hashes
+  # ({ Hash: "<sha256>" }) or file references ({ FromFile: /run/secrets/orders-web }), never plaintext.
+  content: {}
+  # Or a ConfigMap you manage, holding the document under the key seed.json.
+  existingConfigMap: ""
+  # A Secret mounted at /run/secrets, one file per key, for the seed's FromFile references.
+  clientSecrets:
+    existingSecret: ""
+
+# Migrate and seed once per install or upgrade, as a pre-install/pre-upgrade hook Job, before any pod rolls.
+# Needed for several replicas with a seed; harmless with one.
+initJob:
+  enabled: false
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  resources: {}
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: auth.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: auth-example-com-tls
+  #    hosts: [auth.example.com]
+
+probes:
+  # The discovery document is the readiness signal: it needs the database and a signing key.
+  path: /.well-known/openid-configuration
+  # Host header the probes send. Required once AllowedHosts lists domains, or host filtering rejects the
+  # kubelet's requests, which arrive addressed to the pod IP. Use one of the allowed hosts.
+  host: ""
+
+resources: {}
+#  requests: { cpu: 100m, memory: 192Mi }
+#  limits:   { memory: 512Mi }
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1654   # the image's "app" user
+  runAsGroup: 1654
+  fsGroup: 1654
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# More environment variables, e.g. a value from a Secret:
+#  - name: Authentication__Certificate__TrustStore
+#    value: /etc/authhoc/trust
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

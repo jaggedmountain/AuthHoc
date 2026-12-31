@@ -2,10 +2,20 @@
 
 An OAuth 2 / OpenID Connect server for ad-hoc deployments: one ASP.NET Core 10 process, one container,
 one config file. It issues tokens, signs users in with password, TOTP or client certificate, and exposes
-a Claims API so relying relying parties can attach their own per-user claims that compose over the user's own.
+a Claims API so relying parties can attach their own per-user claims that compose over the user's own.
 
 - Configuration & deployment reference: [`deploy/README.md`](deploy/README.md)
-- Design / implementation plan: [`PLAN.md`](PLAN.md) · Requirements: [`Requirements.md`](Requirements.md)
+- Declaring a deployment in a repository: [`deploy/INFRA-AS-CODE.md`](deploy/INFRA-AS-CODE.md)
+
+## Install
+
+```bash
+docker pull docker.io/<namespace>/authhoc:latest                  # linux/amd64 and linux/arm64
+helm install authhoc oci://registry-1.docker.io/<namespace>/authhoc-chart --version <version>
+```
+
+The image and the chart are published together for every release; [`deploy/README.md`](deploy/README.md#1-running-it)
+covers both, and the chart's [`values.yaml`](deploy/helm/authhoc-chart/values.yaml) documents every value.
 
 ## Quick start
 
@@ -76,8 +86,21 @@ for an admin to approve. Details, nginx and Traefik snippets, and the security c
 ```
 src/AuthHoc/        the app: Domain, Data, Oidc, Claims, Authentication, Admin, Pages (Razor + Tailwind)
 tests/AuthHoc.Tests xunit
-deploy/             Dockerfile, compose files, nginx/traefik snippets, configuration reference
+deploy/             Dockerfile, compose files, Helm chart, nginx/traefik snippets, configuration reference
+.github/workflows/  CI (tests, image build, chart lint) and releases
 ```
 
 Vertical slices, one purpose per file; `AuthHoc.Oidc` and `AuthHoc.Claims` only depend on `Domain` and
 `Abstractions` so they can be broken out into libraries later.
+
+## Releasing
+
+Push a tag `vX.Y.Z` (or `vX.Y.Z-rc.1`). [`release.yml`](.github/workflows/release.yml) runs CI, then publishes
+the multi-arch image as `<namespace>/authhoc:X.Y.Z` (and moves `X.Y`, `X` and `latest` for a full release), the
+chart as `<namespace>/authhoc-chart` version `X.Y.Z`, and a GitHub release. It needs the repository variables
+`DOCKERHUB_NAMESPACE` and `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (a Docker Hub access token with
+Read & Write scope).
+
+## License
+
+[Apache License 2.0](LICENSE).

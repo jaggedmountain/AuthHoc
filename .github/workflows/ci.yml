@@ -1,0 +1,71 @@
+# Build and test on every push to main and every pull request; check the image builds and the chart renders.
+# release.yml runs this first, so nothing is published from a commit that fails it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Tailwind runs inside `dotnet build`; the page tests render real markup against the built CSS.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/AuthHoc/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: src/AuthHoc
+
+      - run: dotnet test AuthHoc.slnx --logger "trx;LogFileName=results.trx" --results-directory TestResults
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results
+          path: TestResults/
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # amd64 only and not pushed: proves the Dockerfile builds. Releases build both architectures.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/authhoc-chart --strict
+      # The configurations deploy/helm/authhoc-chart/ci/*.yaml describe must all render.
+      - run: |
+          for f in deploy/helm/authhoc-chart/ci/*.yaml; do
+            echo "::group::$f"
+            helm template authhoc deploy/helm/authhoc-chart -f "$f" > /dev/null
+            echo "::endgroup::"
+          done
