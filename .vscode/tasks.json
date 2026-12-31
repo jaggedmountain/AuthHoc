@@ -2,6 +2,17 @@
   "version": "2.0.0",
   "tasks": [
     {
+      // What the "AuthHoc: debug" launch configuration builds first. Plain `dotnet build`, so Tailwind runs too.
+      "label": "AuthHoc: build",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "src/AuthHoc", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": "$msCompile",
+      "presentation": { "reveal": "silent", "clear": true },
+      "group": "build"
+    },
+    {
       // In-memory database seeded from src/AuthHoc/seed.example.json: users admin and alice, clients spa, tv and
       // svc-client. Everything resets on restart. Terminal > Run Task… > "AuthHoc: run (seed.example.json)".
       "label": "AuthHoc: run (seed.example.json)",
@@ -24,8 +35,60 @@
         "owner": "authhoc",
         "pattern": { "regexp": "^__never_matches__$" },
         "background": {
-          "activatesOnStart": true,
+          "activeOnStart": true,
           "beginsPattern": "Building|Restore",
+          "endsPattern": "Now listening on:"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "group": "build"
+    },
+    {
+      // Rebuilds wwwroot/css/app.css whenever a page or Styles/app.css changes. Started by "AuthHoc: watch".
+      // --watch=always: plain --watch quits as soon as stdin closes.
+      "label": "AuthHoc: tailwind watch",
+      "type": "shell",
+      "command": "npx",
+      "args": ["tailwindcss", "-i", "Styles/app.css", "-o", "wwwroot/css/app.css", "--watch=always"],
+      "options": { "cwd": "${workspaceFolder}/src/AuthHoc" },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "authhoc-tailwind",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeOnStart": true, "beginsPattern": "tailwindcss v", "endsPattern": "Done in" }
+      },
+      "presentation": { "reveal": "silent", "panel": "dedicated" }
+    },
+    {
+      // Same app and seed as the run task, under `dotnet watch`: Razor and most C# edits apply on save (about 3 s)
+      // and open pages refresh themselves. Edits hot reload can't apply restart the app, which re-seeds the
+      // in-memory database. Starts "AuthHoc: tailwind watch" first, so new utility classes appear too.
+      // Stop with Ctrl+C in its terminal.
+      "label": "AuthHoc: watch (seed.example.json)",
+      "type": "shell",
+      "command": "dotnet",
+      "args": ["watch", "--project", "src/AuthHoc", "--non-interactive"],
+      "dependsOn": ["AuthHoc: tailwind watch"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "ASPNETCORE_ENVIRONMENT": "Development",
+          "ASPNETCORE_URLS": "http://localhost:5000",
+          "Seed__File": "seed.example.json",
+          "Database__ConnectionString": "memory://authhoc",
+          // The Tailwind watcher owns the CSS; keep each rebuild from writing it too.
+          "SkipTailwind": "true",
+          // Restart on edits hot reload can't apply, rather than stopping to ask.
+          "DOTNET_WATCH_RESTART_ON_RUDE_EDIT": "true"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "authhoc-watch",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "dotnet watch",
           "endsPattern": "Now listening on:"
         }
       },

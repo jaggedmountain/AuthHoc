@@ -163,13 +163,13 @@ public class AuthenticatedRenderTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Account_shows_profile_roles_and_amr()
+    public async Task Account_shows_profile_amr_and_the_admin_button()
     {
         var response = await _client.GetAsync("/Account");
         var html = await response.Content.ReadAsStringAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        html.Should().Contain("alice").And.Contain(">admin<").And.Contain("Password").And.Contain("/Account/Totp").And.Contain("/Account/Claims");
+        html.Should().Contain("alice").And.Contain("href=\"/Admin\"").And.Contain("Password").And.Contain("/Account/Totp").And.Contain("/Account/Claims");
     }
 
     [Fact]

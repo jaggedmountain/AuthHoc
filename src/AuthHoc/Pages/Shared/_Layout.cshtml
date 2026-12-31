@@ -15,29 +15,8 @@
 </head>
 <body class="min-h-screen bg-neutral-100 text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100">
     <div class="flex min-h-screen flex-col">
-        <header class="px-6 py-5">
-            <nav class="mx-auto flex w-full max-w-3xl items-center justify-between" aria-label="Primary">
-                <a href="~/" class="opacity-90 transition-opacity hover:opacity-100">
-                    <picture>
-                        <source srcset="~/img/authhoc-wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
-                        <img src="~/img/authhoc-wordmark-light.svg" alt="AuthHoc" width="417" height="50" class="h-4 w-auto" />
-                    </picture>
-                </a>
-                @if (signedIn)
-                {
-                    <div class="flex items-center gap-1 text-sm">
-                        @if (User.IsInRole(AuthHoc.Domain.Constants.AdminRole))
-                        {
-                            <a href="~/Admin" class="btn-quiet px-3 py-1.5">Admin</a>
-                        }
-                        <a href="~/Account" class="btn-quiet px-3 py-1.5">@User.Identity!.Name</a>
-                        <a href="~/Logout" class="btn-quiet px-3 py-1.5">Sign out</a>
-                    </div>
-                }
-            </nav>
-        </header>
 
-        <main class="flex flex-1 flex-col items-center px-6 pb-16 pt-6">
+        <main class="flex flex-1 flex-col items-center px-6 py-24">
             <div class="w-full @width">
                 <div class="card">
                     @RenderBody()
@@ -45,9 +24,9 @@
             </div>
         </main>
 
-        <footer class="px-6 py-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
+        @* <footer class="px-6 py-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
             AuthHoc · authentication for ad-hoc deployments
-        </footer>
+        </footer> *@
     </div>
 </body>
 </html>

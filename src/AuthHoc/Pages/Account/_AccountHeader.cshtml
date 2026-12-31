@@ -1,21 +1,16 @@
 @*
-    Top of every account page: the brand lockup, smaller than on the sign-in pages, and a breadcrumb back to the
-    account overview. The model is the current page's name; null on the overview itself.
+    Top of every account page: the brand lockup the sign-in pages use, and a link back to the account overview.
+    The model is the current page's name; null on the overview itself, which gets no back link.
 *@
 @model string?
-<div class="flex justify-center">
-    <picture>
-        <source srcset="~/img/authhoc-lockup-stacked-dark.svg" media="(prefers-color-scheme: dark)" />
-        <img src="~/img/authhoc-lockup-stacked-light.svg" alt="AuthHoc" width="340" height="366" class="h-20 w-auto" />
-    </picture>
-</div>
+
+<partial name="_Logo" />
+
 @if (Model is not null)
 {
     <nav class="mt-6 text-sm" aria-label="Breadcrumb">
         <ol class="flex items-center gap-2 text-neutral-500 dark:text-neutral-400">
-            <li><a href="~/Account" class="link">Account</a></li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" class="text-neutral-700 dark:text-neutral-300">@Model</li>
+            <li><a href="~/Account" class="link"><span aria-hidden="true">←</span> Back</a></li>
         </ol>
     </nav>
 }

@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Same app as the "AuthHoc: run (seed.example.json)" task, under the debugger: in-memory database seeded from
+      // src/AuthHoc/seed.example.json (admin / admin-password-change-me, alice / alice-password-change-me).
+      // Everything resets on restart. Run and Debug > "AuthHoc: debug (seed.example.json)", or F5.
+      "name": "AuthHoc: debug (seed.example.json)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "AuthHoc: build",
+      "program": "${workspaceFolder}/src/AuthHoc/bin/Debug/net10.0/AuthHoc.dll",
+      // The content root, which Seed:File and wwwroot are resolved against.
+      "cwd": "${workspaceFolder}/src/AuthHoc",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5000",
+        "Seed__File": "seed.example.json",
+        "Database__ConnectionString": "memory://authhoc"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "Now listening on:\\s+(https?://\\S+)"
+      },
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ]
+}
