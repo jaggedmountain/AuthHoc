@@ -144,8 +144,7 @@ public class PageRenderTests
             .Select(m => m.Groups[1].Value).Distinct().ToList();
 
         assets.Should().Contain(["/favicon.ico", "/favicon.svg",
-            "/img/authhoc-lockup-stacked-light.svg", "/img/authhoc-lockup-stacked-dark.svg",
-            "/img/authhoc-wordmark-light.svg", "/img/authhoc-wordmark-dark.svg"]);
+            "/img/authhoc-lockup-stacked-light.svg", "/img/authhoc-lockup-stacked-dark.svg"]);
         foreach (var path in assets)
         {
             var response = await client.GetAsync(path);

@@ -96,18 +96,18 @@ public class AccountAppsPageTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/Account/Passkeys", "Passkeys")]
-    [InlineData("/Account/Totp", "Two-factor authentication")]
-    [InlineData("/Account/Claims", "Claims")]
-    [InlineData("/Account/Apps", "Connected apps")]
-    public async Task Every_account_page_has_the_logo_and_a_breadcrumb_home(string page, string crumb)
+    [InlineData("/Account/Passkeys")]
+    [InlineData("/Account/Totp")]
+    [InlineData("/Account/Claims")]
+    [InlineData("/Account/Apps")]
+    public async Task Every_account_page_has_the_logo_and_a_link_back_to_the_account(string page)
     {
         using var me = await SignedIn();
 
         var html = await me.GetStringAsync(page);
 
         html.Should().Contain("authhoc-lockup-stacked-light.svg");
-        html.Should().Contain("aria-label=\"Breadcrumb\"").And.Contain($"aria-current=\"page\" class=\"text-neutral-700 dark:text-neutral-300\">{crumb}<");
+        html.Should().Contain("<a href=\"/Account\" class=\"link\"><span aria-hidden=\"true\">←</span> Back</a>");
         html.Should().Contain("max-w-xl");
     }
 }

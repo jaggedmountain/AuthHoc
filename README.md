@@ -1,4 +1,9 @@
-# AuthHoc
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/AuthHoc/wwwroot/img/authhoc-lockup-stacked-dark.svg">
+    <img src="src/AuthHoc/wwwroot/img/authhoc-lockup-stacked-light.svg" alt="AuthHoc" width="200">
+  </picture>
+</h1>
 
 An OAuth 2 / OpenID Connect server for ad-hoc deployments: one ASP.NET Core 10 process, one container,
 one config file. It issues tokens, signs users in with password, TOTP or client certificate, and exposes
