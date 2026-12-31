@@ -40,7 +40,7 @@ public static class ClientsEndpoints
         return client is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(client));
     }
 
-    private static async Task<IResult> Create(ClientRequest request, AuthHocDbContext db, CancellationToken ct)
+    private static async Task<IResult> Create(ClientRequest request, AuthHocDbContext db, HttpContext http, CancellationToken ct)
     {
         var v = new AdminValidation();
         var id = v.RequireUrlSafeId("id", request.Id, MaxIdLength);
@@ -65,7 +65,7 @@ public static class ClientsEndpoints
             return Conflict($"A client with id '{id}' already exists.");
         }
 
-        return TypedResults.Created($"/api/admin/clients/{client.Id}", ToDto(client));
+        return TypedResults.Created($"{http.Request.PathBase}/api/admin/clients/{client.Id}", ToDto(client));
     }
 
     private static async Task<IResult> Replace(string id, ClientRequest request, AuthHocDbContext db, CancellationToken ct)
@@ -109,6 +109,7 @@ public static class ClientsEndpoints
         CreateSecretRequest? request,
         AuthHocDbContext db,
         TimeProvider time,
+        HttpContext http,
         CancellationToken ct)
     {
         if (request?.ExpiresAt is { } expiresAt && expiresAt <= time.GetUtcNow())
@@ -135,7 +136,7 @@ public static class ClientsEndpoints
         await db.SaveChangesAsync(ct);
 
         var index = client.Secrets.Count - 1;
-        return TypedResults.Created($"/api/admin/clients/{id}/secrets/{index}", new SecretCreatedResponse(index, plaintext));
+        return TypedResults.Created($"{http.Request.PathBase}/api/admin/clients/{id}/secrets/{index}", new SecretCreatedResponse(index, plaintext));
     }
 
     private static async Task<IResult> DeleteSecret(string id, int index, AuthHocDbContext db, CancellationToken ct)

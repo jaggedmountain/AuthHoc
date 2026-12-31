@@ -1,5 +1,6 @@
 using AuthHoc.Data;
 using AuthHoc.Pages.Consent;
+using AuthHoc.Pages.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using NSubstitute;
@@ -46,7 +47,7 @@ public class ConsentModelTests
 
         var result = await model.OnPostAllowAsync(CancellationToken.None);
 
-        result.Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be("/Account");
+        result.Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be(LocalReturnUrl.DefaultAfterSignIn);
     }
 
     [Fact]
@@ -84,7 +85,7 @@ public class ConsentModelTests
     {
         var model = Model("https://evil.example/cb");
 
-        model.OnPostDeny().Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be("/Account");
+        model.OnPostDeny().Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be(LocalReturnUrl.DefaultAfterSignIn);
     }
 
     [Fact]

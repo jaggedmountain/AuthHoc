@@ -1,5 +1,6 @@
 using AuthHoc.Data;
 using AuthHoc.Pages.Login;
+using AuthHoc.Pages.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -127,7 +128,7 @@ public class LoginTotpModelTests
 
         var result = await model.OnPostAsync(CancellationToken.None);
 
-        result.Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be("/Account");
+        result.Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be(LocalReturnUrl.DefaultAfterSignIn);
     }
 
     [Fact]

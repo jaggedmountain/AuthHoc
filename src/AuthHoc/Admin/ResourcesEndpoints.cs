@@ -34,7 +34,7 @@ public static class ResourcesEndpoints
         return resource is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(resource));
     }
 
-    private static async Task<IResult> Create(ResourceRequest request, AuthHocDbContext db, CancellationToken ct)
+    private static async Task<IResult> Create(ResourceRequest request, AuthHocDbContext db, HttpContext http, CancellationToken ct)
     {
         var v = new AdminValidation();
         var id = v.RequireUrlSafeId("id", request.Id, MaxIdLength);
@@ -57,7 +57,7 @@ public static class ResourcesEndpoints
             return Conflict($"A resource with id '{id}' already exists.");
         }
 
-        return TypedResults.Created($"/api/admin/resources/{resource.Id}", ToDto(resource));
+        return TypedResults.Created($"{http.Request.PathBase}/api/admin/resources/{resource.Id}", ToDto(resource));
     }
 
     private static async Task<IResult> Replace(string id, ResourceRequest request, AuthHocDbContext db, CancellationToken ct)

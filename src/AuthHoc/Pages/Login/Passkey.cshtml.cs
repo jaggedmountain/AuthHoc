@@ -57,7 +57,7 @@ public class LoginPasskeyModel(
             logger.LogInformation("Passkey sign-in for {UserId} using credential {CredentialId}",
                 assertion.User.Id, assertion.Credential.Id);
 
-            return new JsonResult(new { redirectTo = LocalReturnUrl.LocalOr(Url, request.ReturnUrl) });
+            return new JsonResult(new { redirectTo = Url.Content(LocalReturnUrl.LocalOr(Url, request.ReturnUrl)) });
         }
         catch (PasskeyException ex)
         {

@@ -39,7 +39,7 @@ else
 @if (Model.RegistrationEnabled)
 {
     <p class="mt-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
-        No account yet? <a href="/Register" class="link">Create one</a>
+        No account yet? <a href="~/Register" class="link">Create one</a>
     </p>
 }
 
@@ -75,7 +75,7 @@ else
                 button.disabled = true;
                 try {
                     const response = await window.authhocPasskey.authenticate(
-                        "/Login/Passkey?handler=Options", "/Login/Passkey?handler=Verify", returnUrl);
+                        "@Url.Page("/Login/Passkey", "Options")", "@Url.Page("/Login/Passkey", "Verify")", returnUrl);
                     if (response.ok) {
                         window.location.assign((await response.json()).redirectTo);
                         return;

@@ -8,7 +8,7 @@ namespace AuthHoc.Pages.Login;
 public sealed record TotpChallenge(string UserId, string? ReturnUrl, DateTimeOffset IssuedAt);
 
 /// <summary>
-/// Stores a <see cref="TotpChallenge"/> in a short-lived, DataProtection-sealed, HttpOnly cookie scoped to /Login.
+/// Stores a <see cref="TotpChallenge"/> in a short-lived, DataProtection-sealed, HttpOnly cookie scoped to /Login under the PathBase.
 /// Anything unreadable, tampered, or older than <see cref="Lifetime"/> is treated as absent.
 /// </summary>
 public static class TotpChallengeCookie
@@ -17,7 +17,7 @@ public static class TotpChallengeCookie
     public const string Purpose = "AuthHoc.Login.Totp";
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
-    private const string CookiePath = "/Login";
+    private static readonly PathString CookiePath = "/Login";
 
     public static void Issue(HttpContext context, IDataProtectionProvider protection, TotpChallenge challenge)
     {
@@ -59,7 +59,7 @@ public static class TotpChallengeCookie
         Secure = AuthHoc.Security.ChallengeCookieSecurity.Secure(context),
         SameSite = SameSiteMode.Lax,
         IsEssential = true,
-        Path = CookiePath,
+        Path = context.Request.PathBase + CookiePath,
         MaxAge = maxAge,
     };
 }

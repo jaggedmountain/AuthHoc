@@ -62,7 +62,7 @@ public class AdminSessionsModel(
 
         // Ending your own session invalidates the cookie this request came with.
         if (id == CurrentSessionId)
-            return Redirect("/Login");
+            return RedirectToPage("/Login/Index");
 
         Message = $"Session ended; {revoked} grant(s) issued during it were revoked.";
         return RedirectToPage();

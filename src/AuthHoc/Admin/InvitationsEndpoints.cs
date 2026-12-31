@@ -73,7 +73,7 @@ public static class InvitationsEndpoints
 
         var dto = Dto(issued.Invitation, time.GetUtcNow());
         return TypedResults.Created(
-            $"/api/admin/invitations/{issued.Invitation.Id}",
+            $"{http.Request.PathBase}/api/admin/invitations/{issued.Invitation.Id}",
             new CreatedInvitationDto(dto, issued.Token));
     }
 

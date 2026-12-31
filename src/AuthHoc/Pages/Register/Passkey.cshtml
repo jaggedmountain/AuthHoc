@@ -44,8 +44,8 @@
 </form>
 
 <p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
-    Rather use a password? <a href="/Register@(string.IsNullOrEmpty(Model.Invite) ? "" : "?invite=" + Uri.EscapeDataString(Model.Invite))" class="link">Create one with a password</a>
-    · <a href="/Login" class="link">Sign in</a>
+    Rather use a password? <a href="~/Register@(string.IsNullOrEmpty(Model.Invite) ? "" : "?invite=" + Uri.EscapeDataString(Model.Invite))" class="link">Create one with a password</a>
+    · <a href="~/Login" class="link">Sign in</a>
 </p>
 
 <script src="~/js/passkey.js" asp-append-version="true"></script>

@@ -5,7 +5,8 @@ namespace AuthHoc.Pages.Shared;
 /// <summary>Open-redirect guard: a <c>returnUrl</c> is honored only when <see cref="IUrlHelper.IsLocalUrl"/> accepts it.</summary>
 public static class LocalReturnUrl
 {
-    public const string DefaultAfterSignIn = "/Account";
+    /// <summary>App-relative: <c>LocalRedirect</c> adds the PathBase; anything else needs <see cref="IUrlHelper.Content"/>.</summary>
+    public const string DefaultAfterSignIn = "~/Account";
 
     /// <summary>The URL when it is local; otherwise null (dropped).</summary>
     public static string? LocalOrNull(IUrlHelper url, string? returnUrl) =>

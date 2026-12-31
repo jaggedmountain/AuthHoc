@@ -61,9 +61,9 @@ public static class UsersEndpoints
         return user is null ? TypedResults.NotFound() : TypedResults.Ok(AdminUserLookup.ToDto(user));
     }
 
-    private static async Task<IResult> Create(CreateUserRequest request, AdminUsers users, CancellationToken ct) =>
+    private static async Task<IResult> Create(CreateUserRequest request, AdminUsers users, HttpContext http, CancellationToken ct) =>
         Respond(await users.CreateAsync(request, ct),
-            user => TypedResults.Created($"/api/admin/users/{user.Id}", AdminUserLookup.ToDto(user)));
+            user => TypedResults.Created($"{http.Request.PathBase}/api/admin/users/{user.Id}", AdminUserLookup.ToDto(user)));
 
     private static async Task<IResult> Patch(string id, PatchUserRequest request, AuthHocDbContext db, AdminUsers users, CancellationToken ct)
     {
