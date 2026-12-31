@@ -39,7 +39,7 @@ RUN dotnet publish src/AuthHoc -c Release -a $TARGETARCH --no-restore -o /app \
       -p:SkipTailwind=true -p:Version=$VERSION
 
 # ---- stage 3: runtime --------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 
