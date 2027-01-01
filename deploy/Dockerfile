@@ -25,7 +25,7 @@ COPY src/AuthHoc/Pages/ Pages/
 RUN npx @tailwindcss/cli -i Styles/app.css -o app.css --minify
 
 # ---- stage 2: publish --------------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG TARGETARCH
 ARG VERSION
 WORKDIR /repo
