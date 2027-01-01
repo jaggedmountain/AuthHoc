@@ -15,7 +15,7 @@
 ARG VERSION=0.0.0-dev
 
 # ---- stage 1: Tailwind CSS -------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:24-alpine AS css
+FROM --platform=$BUILDPLATFORM node:26-alpine AS css
 WORKDIR /src
 COPY src/AuthHoc/package.json src/AuthHoc/package-lock.json ./
 RUN npm ci --no-audit --no-fund
